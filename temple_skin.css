@@ -1,0 +1,4 @@
+/* Tidier layout for the planner window; the solver's own files stay untouched. */
+body { background: #100f10 !important; }
+header, footer { display: none !important; }
+main { padding-top: 14px !important; }

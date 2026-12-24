@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+/build/
+/dist/
+/UPDATE_FROM
+# screen pictures for the reader tests stay on your own PC
+/tests/*.png
+/tools/node_modules/
+/tools/package*.json
+*.ttf
+*.log
