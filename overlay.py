@@ -19,9 +19,14 @@ from PySide6.QtGui import (QAction, QActionGroup, QColor, QCursor, QDesktopServi
                            QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import QApplication, QMainWindow, QMenu, QSystemTrayIcon, QWidget
 
+import crystals
+import history
+import mapreader
 import prices
 import reader
 import screen
+import tracker
+import uniques
 import update
 from watcher import Watcher
 
@@ -204,6 +209,15 @@ class Bar(Glass):
                 return
 
 
+# what the game prints on the cards, by the solver's name for the room
+CARD = {"Garrison": "Guardhouse", "Commander": "Commander's Chamber", "Armoury": "Depot", "Smithy": "Bronzeworks",
+        "Generator": "Dynamo", "Spymaster": "Spymaster's Study", "Synthflesh Lab": "Prosthetic Research",
+        "Flesh Surgeon": "Surgeon's Ward", "Alchemy Lab": "Chamber of Souls", "Thaumaturge": "Thaumaturge's Laboratory",
+        "Golem Works": "Workshop", "Corruption Chamber": "Crimson Hall", "Treasure Vault": "Sealed Vault",
+        "Currency Vault": "Kishara's Vault", "Lineage Gems Vault": "Vault of Reverence", "Augments Vault": "Jiquani's Vault",
+        "Tablets Vault": "Tablet Research Vault", "Path": "Halls"}
+
+
 class TempleView(Glass):
     """The whole proposed path on the console's own tiles, and a short list beside the board."""
     TEAL, BLUE = QColor("#86e6ce"), QColor("#7fc4ff")
@@ -245,14 +259,15 @@ class TempleView(Glass):
         out = [("Place now", GOLD)] if m["steps"] else []
         for st in m["steps"]:
             done = st["i"] in m["placed"]
-            out.append((f"{'✓' if done else st['n']}  {st['name']}  →  {st['at']}", DIM if done else TEXT))
+            out.append((f"{'✓' if done else st['n']}  {CARD.get(st['name'], st['name'])}  →  {st['at']}", DIM if done else TEXT))
         if not out and not m["notes"]:
             out = [("Nothing worth placing this turn", TEXT)]
         out += [(n, DIM) for n in m["notes"]]
         if m["later"]:
             need = {}
             for st in m["later"]:
-                need[st["name"]] = need.get(st["name"], 0) + 1
+                name = CARD.get(st["name"], st["name"])
+                need[name] = need.get(name, 0) + 1
             out.append((f"Then {len(m['later'])} more, the small circles on the board", GOLD))
             out.append((", ".join(f"{n} {name}" for name, n in sorted(need.items(), key=lambda x: -x[1])), TEXT))
             out.append(("Later steps depend on the cards you draw and the rooms you keep.", DIM))
@@ -345,7 +360,8 @@ class TempleView(Glass):
 
 
 class TempleBar(Glass):
-    """Two small buttons under the proposal list."""
+    """Three small buttons above the proposal list."""
+    BUTTONS = ("refresh", "planner", "toggle")
     pressed = Signal(str)
 
     def __init__(self):
@@ -355,22 +371,176 @@ class TempleBar(Glass):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        half = self.width() / 2
-        for n, text in enumerate(("Open planner", "Hide" if self.shown else "Show")):
+        third = self.width() / 3
+        for n, text in enumerate(("Refresh", "Open planner", "Hide" if self.shown else "Show")):
             p.setPen(QPen(EDGE, 1))
             p.setBrush(PANEL)
-            box = QRectF(n * half + 2, 1, half - 4, self.height() - 2)
+            box = QRectF(n * third + 2, 1, third - 4, self.height() - 2)
             p.drawRoundedRect(box, 5 * self.s, 5 * self.s)
             p.setPen(TEXT)
             p.setFont(font(18 * self.s))
             p.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
 
     def mousePressEvent(self, e):
-        self.pressed.emit("planner" if e.position().x() < self.width() / 2 else "toggle")
+        self.pressed.emit(self.BUTTONS[min(2, max(0, int(e.position().x() * 3 / self.width())))])
+
+
+class MapView(Glass):
+    """On the campaign map: a ring around every bonus still to take, and the list of the act."""
+    LOOK = {"open": ("○", GOLD), "one": ("?", GOLD), "away": ("–", WARN), "ask": ("·", TEXT), "done": ("✓", DIM)}
+
+    def __init__(self):
+        super().__init__(False)
+        self.got, self.s, self.text = None, 0.9, ("", [], [])
+
+    def set(self, got, s, text):
+        """text: title, rows and notes of the list."""
+        if (got, s, text) != (self.got, self.s, self.text):
+            self.got, self.s, self.text = got, s, text
+            self.update()
+
+    def paintEvent(self, _):
+        if self.got:
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            self.draw(p)
+
+    def draw(self, p):
+        s = self.s
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        for m in self.got["marks"]:
+            if m["open"]:
+                at, r = QPointF(m["x"], m["y"]), m["r"] * 1.45
+                for color, wide in ((QColor(0, 0, 0, 190), 6), (GOLD, 3)):
+                    p.setPen(QPen(color, wide * s))
+                    p.drawEllipse(at, r, r)
+        title, rows, notes = self.text
+        big, small = font(20 * s, True), font(16 * s)
+        fm = QFontMetricsF(small)
+        lines = [(*self.LOOK[state], name, f"{reward} · {area}") for state, name, area, reward in rows]
+        left = max((fm.horizontalAdvance(x[2]) for x in lines), default=0) + 16 * s
+        wide = max([left + 24 * s + fm.horizontalAdvance(x[3]) for x in lines] + [fm.horizontalAdvance(n) for n in notes]
+                   + [QFontMetricsF(big).horizontalAdvance(title)]) + 32 * s
+        row = 25 * s
+        box = QRectF(self.width() - wide - 24 * s, 150 * s, wide, 46 * s + row * (len(lines) + len(notes)) + 8 * s)
+        p.setPen(QPen(EDGE, 1))
+        p.setBrush(PANEL)
+        p.drawRoundedRect(box, 6 * s, 6 * s)
+        x, y = box.x() + 16 * s, box.y() + 10 * s
+
+        def write(at, text, f, color):
+            p.setFont(f)
+            p.setPen(color)
+            p.drawText(QRectF(at, y, box.right() - at, row), Qt.AlignmentFlag.AlignVCenter, text)
+        write(x, title, big, GOLD)
+        y += 34 * s
+        for sign, color, name, rest in lines:
+            write(x, sign, small, color)
+            write(x + 24 * s, name, small, color if color is DIM else TEXT)
+            write(x + 24 * s + left, rest, small, DIM)
+            y += row
+        for n in notes:
+            write(x, n, small, DIM)
+            y += row
+
+
+class VaultView(Glass):
+    """The uniques of the Reliquary Vaults you pointed at: picture, name and price, newest first."""
+    ROW, WIDE = 62, 470
+
+    def __init__(self):
+        super().__init__(False)
+        self.rows, self.s, self.art = [], 0.9, {}
+
+    def set(self, rows, s):
+        """rows: [(name, price, note)]"""
+        if (rows, s) != (self.rows, self.s):
+            self.rows, self.s = rows, s
+            self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        self.draw(p)
+
+    def draw(self, p):
+        s = self.s
+        for i, (name, price, note) in enumerate(self.rows):
+            box = QRectF(1, i * self.ROW * s + 1, self.WIDE * s - 2, (self.ROW - 4) * s)
+            p.setPen(QPen(EDGE, 1))
+            p.setBrush(PANEL)
+            p.drawRoundedRect(box, 6 * s, 6 * s)
+            if name not in self.art:
+                pm = QPixmap()
+                pm.loadFromData(uniques.picture(name) or b"")
+                self.art[name] = pm
+            pm, side = self.art[name], 50 * s
+            if not pm.isNull():
+                k = side / max(pm.width(), pm.height())
+                w, h = pm.width() * k, pm.height() * k
+                p.drawPixmap(QRectF(box.x() + 8 * s + (side - w) / 2, box.center().y() - h / 2, w, h), pm, QRectF(pm.rect()))
+            left = box.x() + 68 * s
+            f = font(20 * s, True)
+            wide = QFontMetricsF(f).horizontalAdvance(price)
+            p.setFont(f)
+            p.setPen(GOLD)
+            p.drawText(QRectF(box.right() - wide - 14 * s, box.y(), wide + 2, box.height()), Qt.AlignmentFlag.AlignVCenter, price)
+            room = box.right() - wide - 26 * s - left
+            for y, text, f, color in ((6, name or "Reliquary Vault", font(18 * s, True), TEXT), (30, note, font(14 * s), DIM)):
+                p.setFont(f)
+                p.setPen(color)
+                p.drawText(QRectF(left, box.y() + y * s, room, 24 * s), Qt.AlignmentFlag.AlignVCenter,
+                           QFontMetricsF(f).elidedText(text, Qt.TextElideMode.ElideRight, room))
+
+
+class CrystalView(Glass):
+    """How many Energised Crystals are left, in one small line at the bottom of the screen."""
+
+    def __init__(self):
+        super().__init__(False)
+        self.text, self.s = ("", ""), 0.9
+
+    def set(self, count, limit, s):
+        runs, over = divmod(count, crystals.PER_RUN)
+        left = f"{runs} temple run{'s' if runs != 1 else ''} left"
+        need = "full, run a temple" if count >= limit > crystals.PER_RUN else f"{crystals.PER_RUN - over} more for the next"
+        if (((f"{count} crystals", f"{left} · {need}")), s) != (self.text, self.s):
+            self.text, self.s = (f"{count} crystals", f"{left} · {need}"), s
+            self.update()
+
+    def width_for(self, s):
+        return (QFontMetricsF(font(17 * s, True)).horizontalAdvance(self.text[0])
+                + QFontMetricsF(font(15 * s)).horizontalAdvance(self.text[1]) + 36 * s)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.draw(p)
+
+    def draw(self, p):
+        s, h, x = self.s, 28 * self.s, 12 * self.s
+        p.setPen(QPen(EDGE, 1))
+        p.setBrush(PANEL)
+        p.drawRoundedRect(QRectF(.5, .5, self.width_for(s) - 1, h - 1), 5 * s, 5 * s)
+        for text, f, color in zip(self.text, (font(17 * s, True), font(15 * s)), (GOLD, TEXT)):
+            p.setFont(f)
+            p.setPen(color)
+            wide = QFontMetricsF(f).horizontalAdvance(text)
+            p.drawText(QRectF(x, 0, wide + 2, h), Qt.AlignmentFlag.AlignVCenter, text)
+            x += wide + 12 * s
 
 
 class Planner(QMainWindow):
+    """Lies over the game, and like the overlay it stays out of our own pictures."""
     closed = Signal()
+
+    def __init__(self):
+        super().__init__(None, Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
+
+    def showEvent(self, e):
+        screen.hide_from_capture(self.winId())
+        super().showEvent(e)
 
     def closeEvent(self, e):
         self.closed.emit()
@@ -380,7 +550,7 @@ class Planner(QMainWindow):
 class HotKeys(QObject, QAbstractNativeEventFilter):
     """Ctrl+Alt shortcuts, claimed only while the game is in front."""
     hit = Signal(str)
-    KEYS = {1: ("U", "unit"), 2: ("H", "labels"), 3: ("T", "planner")}
+    KEYS = {1: ("U", "unit"), 2: ("H", "labels"), 3: ("T", "planner"), 4: ("S", "tracker"), 5: ("M", "missing"), 6: ("R", "refresh")}
 
     def __init__(self):
         QObject.__init__(self)
@@ -409,6 +579,7 @@ class HotKeys(QObject, QAbstractNativeEventFilter):
 class App(QObject):
     book_ready = Signal(object)
     leagues_ready = Signal(object)
+    uniques_ready = Signal(object)
     update_seen = Signal(object, str)       # the newer version or None, what went wrong
     update_loaded = Signal(object, str)     # True: ready, False: needs the full package
 
@@ -416,7 +587,7 @@ class App(QObject):
         super().__init__()
         self.qt = qt
         STORE.mkdir(parents=True, exist_ok=True)
-        self.cfg = {"unit": "divine", "labels": True, "league": None, "temple": True, "updates": True}
+        self.cfg = {"unit": "divine", "labels": True, "league": None, "temple": True, "map": True, "crystals": None, "show_crystals": True, "share": False, "updates": True, "track": True}
         try:
             self.cfg.update(json.loads((STORE / "settings.json").read_text(encoding="utf-8")))
         except (OSError, ValueError):
@@ -429,9 +600,19 @@ class App(QObject):
         self.leagues = []
         self.newer, self.updating, self.asked, self.restart = None, False, 0.0, False
         self.rect = self.state = None
+        self.tracker, self.tracker_window = tracker.Tracker(STORE / "tracker.json"), None
+        self.track_open = self.track_new = None     # the tab being looked at; its contents not yet stored
+        self.track_wait = QTimer(self, singleShot=True)
+        self.track_wait.timeout.connect(self.track_store)
         self.labels, self.bar = Labels(), Bar()
         self.view, self.view_bar = TempleView(), TempleBar()
         self.temple = self.planner = None
+        screen.shared = self.cfg["share"]
+        self.map_view = MapView()
+        self.vault_view, self.vaults, self.unique_prices = VaultView(), [], None
+        self.asking = False
+        self.crystal_view = CrystalView()
+        self.history, self.listed = history.History(), False
         self.slow = QTimer(self, singleShot=True, interval=900)
         self.slow.timeout.connect(self.on_slow)
         self.console_open = False
@@ -459,6 +640,7 @@ class App(QObject):
         self.clock = QTimer(self)
         self.clock.timeout.connect(self.refresh_prices)
         self.clock.timeout.connect(self.look_for_update)
+        self.clock.timeout.connect(self.draw_tracker)
         self.clock.start(60_000)
         self.idle = QTimer(self, singleShot=True, interval=180_000)
         self.idle.timeout.connect(self.drop_temple)
@@ -471,6 +653,11 @@ class App(QObject):
         self.watch.stash.connect(self.on_stash)
         self.watch.console_open.connect(self.on_console_open)
         self.watch.console.connect(self.on_console)
+        self.watch.vault.connect(self.on_vault)
+        self.watch.crystals.connect(self.on_crystals)
+        self.uniques_ready.connect(self.got_uniques)
+        self.watch.want_map = self.cfg["map"]
+        self.watch.campaign.connect(self.on_map)
         self.watch.start(Watcher.Priority.LowPriority)
 
     # ---------- settings and menu ----------
@@ -512,7 +699,14 @@ class App(QObject):
         m.addSeparator()
         add("Prices on the slots\tCtrl+Alt+H", lambda: self.hotkey("labels"), self.cfg["labels"])
         add("Temple proposals", self.toggle_temple, self.cfg["temple"])
+        add("Visible in screen share", self.toggle_share, self.cfg["share"])
+        add("Temple crystals on the screen", self.toggle_crystals, self.cfg["show_crystals"])
+        add("Missing bonuses on the campaign map", self.toggle_map, self.cfg["map"])
+        add("What am I missing\tCtrl+Alt+M", self.show_missing)
+        add("Read the temple again\tCtrl+Alt+R", self.refresh_temple)
         add("Temple planner\tCtrl+Alt+T", self.open_planner)
+        add("Stash tracker\tCtrl+Alt+S", self.open_tracker)
+        add("Keep stash history", self.toggle_track, self.cfg["track"])
         m.addSeparator()
         sub = m.addMenu("League")
         group = QActionGroup(sub)
@@ -529,6 +723,14 @@ class App(QObject):
             m.addSeparator()
         add("Quit", self.quit)
 
+    def toggle_share(self):
+        self.cfg["share"] = screen.shared = not self.cfg["share"]
+        self.save()
+        self.build_menu()
+        for w in self.qt.topLevelWidgets():
+            if isinstance(w, (Glass, Planner)) and w.isVisible():
+                screen.hide_from_capture(w.winId())
+
     def hotkey(self, what):
         if what == "unit":
             self.set_unit(prices.UNITS[(prices.UNITS.index(self.cfg["unit"]) + 1) % 3])
@@ -537,6 +739,12 @@ class App(QObject):
             self.save()
             self.build_menu()
             self.draw_stash()
+        elif what == "tracker":
+            self.open_tracker()
+        elif what == "refresh":
+            self.refresh_temple()
+        elif what == "missing":
+            self.show_missing()
         else:
             self.open_planner()
 
@@ -545,10 +753,14 @@ class App(QObject):
         self.save()
         self.build_menu()
         self.draw_stash()
+        self.draw_tracker()
+        self.draw_vaults()
 
     def set_league(self, name):
         if name not in self.leagues or name == self.cfg["league"]:
             return
+        self.track_flush()          # what is on screen belongs to the league it was read in
+        self.track_open = None
         self.cfg["league"] = name
         self.book = None
         self.save()
@@ -644,6 +856,8 @@ class App(QObject):
     def got_leagues(self, names):
         self.leagues = names
         if self.cfg["league"] not in names:
+            self.track_flush()
+            self.track_open = None
             self.cfg["league"] = names[0]
             self.save()
         self.build_menu()
@@ -653,6 +867,8 @@ class App(QObject):
         self.failed = book is None or time.time() - book.when > 120
         if book and book.league == self.cfg["league"] and (not self.book or book.when >= self.book.when):
             self.book = book
+            self.tracker.set_book(book)
+            self.draw_tracker()
         self.draw_stash()
         if book and book.league != self.cfg["league"]:
             self.refresh_prices(True)   # the league was changed while this was loading
@@ -671,14 +887,81 @@ class App(QObject):
         self.rect = rect
         self.keys.claim(rect is not None)
         if rect is None:
-            for w in (self.labels, self.bar, self.view, self.view_bar):
+            for w in (self.labels, self.bar, self.view, self.view_bar, self.map_view, self.vault_view, self.crystal_view):
                 w.hide()
         else:
+            self.draw_crystals()
             self.refresh_prices()
 
     def on_stash(self, state):
         self.state = state
         self.draw_stash()
+        self.track(state)
+
+    # ---------- the tracker ----------
+    def track(self, state):
+        """Stores a tab once it has been read in full and stands still."""
+        league = self.cfg["league"]
+        if not state or state["guild"] or not self.cfg["track"] or not league:
+            self.track_flush()
+            self.track_open = None
+            return
+        if self.track_open is None or self.track_open[0] != state["tab"]:
+            self.track_flush()
+            self.track_open = [state["tab"], None]      # the tab, and what was stored of it
+        tab, stored = self.track_open
+        held = tracker.contents(state, self.tracker.league(league)["tabs"].get(tab, {}).get("items"))
+        if held is None or held == (self.track_new[2] if self.track_new else stored):
+            return
+        self.track_new = (league, tab, held)
+        # the first look at a tab has to last; later changes were already seen twice
+        self.track_wait.start(1500 if stored is None else 500)
+
+    def track_flush(self):
+        """The stash was closed: keep a change that was already certain."""
+        if self.track_new and self.track_open and self.track_open[1] is not None:
+            self.track_store()
+        self.track_wait.stop()
+        self.track_new = None
+
+    def track_store(self):
+        if not self.track_new:
+            return
+        (league, tab, held), self.track_new = self.track_new, None
+        self.track_open = [tab, held]
+        try:
+            self.tracker.record(league, tab, held)
+        except OSError as e:
+            print("tracker:", e, file=sys.stderr)
+        self.draw_tracker()
+
+    def toggle_track(self):
+        self.cfg["track"] = not self.cfg["track"]
+        self.save()
+        self.build_menu()
+        self.track(self.state)
+
+    def draw_tracker(self):
+        if self.tracker_window:
+            self.tracker_window.show_now(self.cfg["league"] or "", self.cfg["unit"])
+
+    def open_tracker(self):
+        if self.tracker_window:
+            self.tracker_window.raise_()
+            return
+        from tracker_view import TrackerWindow
+        self.tracker_window = w = TrackerWindow(self.tracker)
+        w.setWindowIcon(self.icon())
+        w.unit_picked.connect(self.set_unit)
+        w.closed.connect(self.tracker_closed)
+        self.beside_game(w, 980, 760)
+        self.draw_tracker()
+        w.show()
+        w.raise_()
+
+    def tracker_closed(self):
+        self.tracker_window.deleteLater()
+        self.tracker_window = None
 
     def draw_stash(self):
         st = self.state
@@ -709,10 +992,70 @@ class App(QObject):
         if not self.bar.isVisible():
             self.bar.show()
 
+    # ---------- the campaign map ----------
+    def on_map(self, got):
+        if not got or not self.rect or not self.cfg["map"]:
+            self.map_view.hide()
+            return
+        self.listed = False
+        me = self.character()
+        title, rows, note = mapreader.summary(got, history.known(me) if me else {})
+        if me and got["act"]:       # the buffs are not in the log, so remember what the map showed
+            seen = self.cfg.setdefault("seen", {}).setdefault(me.name, {})
+            new = {name: state for state, name, *_ in rows if state in ("open", "done")}
+            if new.items() - seen.items():
+                seen.update(new)
+                self.save()
+        states = {r[0] for r in rows}
+        self.show_list(got, title, rows, [n for n in (
+            note, "– you have not been in that area yet" if "away" in states else "",
+            "· the map does not show these, check them yourself" if "ask" in states else "") if n])
+
+    def show_list(self, got, title, rows, notes):
+        self.map_view.place(*self.rect)
+        self.map_view.set(got, reader.scale_for(self.rect[3]), (title, rows, notes))
+        self.map_view.show()
+
+    def character(self):
+        """The character played last, from the game's log file, or None."""
+        try:
+            self.history.read()
+        except OSError:
+            print("the game's log file could not be read")
+        me = self.history.now
+        return me if me and me.name else None
+
+    def show_missing(self):
+        """The list for all acts at once; the same key closes it."""
+        if not self.rect or (self.listed and self.map_view.isVisible()):
+            self.map_view.hide()
+            self.listed = False
+            return
+        me = self.character()
+        if not me:
+            self.show_list({"act": None, "marks": []}, "The game's log file was not found", [], [])
+        else:
+            sure, unsure, done = history.missing(me, self.cfg.get("seen", {}).get(me.name, {}))
+            row = lambda state, r: (state, r[1], f"Act {r[0]}, {r[2]}" if r[0] < 7 else r[2], r[3])
+            self.show_list({"act": None, "marks": []}, f"Level {me.level} character: {len(sure)} missing",
+                           [row("open", r) for r in sure] + [row("ask", r) for r in unsure],
+                           [f"{len(done)} more you already have"]
+                           + ["· open that act's map (U) once and I will know"] * bool(unsure))
+        self.listed = True
+
+    def toggle_map(self):
+        self.cfg["map"] = self.watch.want_map = not self.cfg["map"]
+        self.save()
+        self.build_menu()
+
     # ---------- the temple ----------
     def on_console_open(self, is_open):
         self.console_open = is_open
+        self.vaults = []
+        self.draw_vaults()
+        self.draw_crystals()
         if is_open:
+            self.refresh_uniques()
             self.idle.stop()
             self.view.set({"state": "looking"}, reader.scale_for(self.rect[3]) if self.rect else 0.9)
         else:
@@ -735,6 +1078,90 @@ class App(QObject):
         self.temple.look(bytes(buf.data()))
         self.slow.start()
 
+    # the crystals that power the temple
+    def on_crystals(self, count, limit):
+        self.cfg["crystals"] = [count, limit]
+        self.save()
+        self.draw_crystals()
+
+    def toggle_crystals(self):
+        self.cfg["show_crystals"] = not self.cfg["show_crystals"]
+        self.save()
+        self.build_menu()
+        self.draw_crystals()
+
+    def draw_crystals(self):
+        got, v = self.cfg["crystals"], self.crystal_view
+        if not (got and self.rect and self.cfg["show_crystals"]):
+            v.hide()
+            return
+        gx, gy, gw, gh = self.rect
+        s = reader.scale_for(gh)
+        v.set(*got, s)
+        w = v.width_for(s)
+        # beside the console's own counter; while playing, low in the middle above the experience bar
+        x = gx + gw / 2 + (.10 * gh if self.console_open else -w / 2)
+        v.place(x, gy + (.948 if self.console_open else .958) * gh, w + 1, 28 * s + 1)
+        v.show()
+
+    # the unique in a Reliquary Vault
+    def on_vault(self, name):
+        if not self.console_open or not self.cfg["temple"]:
+            return
+        self.refresh_uniques()
+        if name or not self.vaults:
+            self.vaults = [name] + [v for v in self.vaults if v and v != name][:2]
+        self.draw_vaults()
+
+    def refresh_uniques(self):
+        got = self.unique_prices
+        if self.asking or not self.book or got and got["league"] == self.cfg["league"] and time.time() - got["when"] < 1800:
+            return
+        self.asking, league = True, self.cfg["league"]
+
+        def load():
+            try:
+                found = prices.parse_uniques(prices.unique_pages(league))
+            except Exception as e:
+                print("unique prices:", e, file=sys.stderr)
+                found = None
+            self.uniques_ready.emit({"league": league, "when": time.time(), "prices": found})
+        threading.Thread(target=load, daemon=True).start()
+
+    def got_uniques(self, got):
+        self.asking, old = False, self.unique_prices
+        if got["prices"] or not old or old["league"] != got["league"]:
+            self.unique_prices = got if got["prices"] else {**got, "when": 0}
+        self.draw_vaults()
+
+    def vault_row(self, name):
+        if not name:
+            return "", "", "The item's name could not be read"
+        got = self.unique_prices
+        if not got or got["league"] != self.cfg["league"] or not self.book:
+            return name, "…", "loading the price"
+        if not got["prices"]:
+            return name, "?", "poe.ninja can't be reached"
+        if name not in got["prices"]:
+            return name, "?", "no uncorrupted copy for sale"
+        low, high, copies = got["prices"][name]
+        unit, rate = self.cfg["unit"], self.book.rates[self.cfg["unit"]]
+        price = prices.show(low * rate)
+        if prices.show(high * rate) != price:
+            price += " – " + prices.show(high * rate)
+        return name, f"{price} {({'divine': 'div', 'exalted': 'ex', 'chaos': 'chaos'})[unit]}", f"not corrupted · {copies:,} for sale"
+
+    def draw_vaults(self):
+        if not (self.vaults and self.console_open and self.rect):
+            self.vault_view.hide()
+            return
+        gx, gy, _, gh = self.rect
+        s = reader.scale_for(gh)
+        v = self.vault_view
+        v.place(gx + 14 * s, gy + 14 * s, v.WIDE * s, v.ROW * s * len(self.vaults))
+        v.set([self.vault_row(n) for n in self.vaults], s)
+        v.show()
+
     def start_temple(self):
         if not self.temple:
             import temple
@@ -752,7 +1179,7 @@ class App(QObject):
             if msg["state"] == "changed":
                 self.watch.again = True     # seen once; it counts when a second look agrees
                 return
-            if msg["state"] != "plan" and self.view.plan:
+            if msg["state"] != "plan" and self.view.plan and not msg.get("old"):
                 return                      # a tooltip or a moving card: the plan still holds
             self.view.set(msg, reader.scale_for(self.rect[3]))
             self.draw_temple()
@@ -773,11 +1200,26 @@ class App(QObject):
         self.view_bar.show()
 
     def temple_button(self, what):
-        if what == "planner":
+        if what == "refresh":
+            self.refresh_temple()
+        elif what == "planner":
             self.open_planner()
         else:
             self.shown = not self.shown
             self.draw_temple()
+
+    def refresh_temple(self):
+        """Forget the proposal and read the console again from nothing."""
+        if not (self.console_open and self.rect and self.cfg["temple"]):
+            return
+        self.shown = True
+        self.vaults = []
+        self.view.set({"state": "looking"}, reader.scale_for(self.rect[3]))
+        if self.temple:
+            self.temple.fresh()
+        self.watch.fresh = True
+        self.draw_temple()
+        self.draw_vaults()
 
     def open_planner(self):
         from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -793,16 +1235,26 @@ class App(QObject):
         web = QWebEngineView(self.planner)
         web.setPage(self.temple.page)
         self.planner.setCentralWidget(web)
-        # a second screen keeps it off the game
+        if self.rect:
+            x, y, w, h = self.rect
+        else:
+            x, y, w, h = self.qt.primaryScreen().availableGeometry().getRect()
+        pw, ph = min(1400, w - 60), min(1050, h - 100)
+        self.planner.setGeometry(x + (w - pw) // 2, y + (h - ph) // 2 + 15, pw, ph)     # 15: its title bar
+        self.planner.closed.connect(self.planner_closed)
+        self.planner.show()
+        self.planner.raise_()
+        self.planner.activateWindow()
+
+    def beside_game(self, window, w, h):
+        """A second screen keeps a window off the game."""
         here = self.qt.primaryScreen()
         if self.rect:
             here = self.qt.screenAt(QCursor.pos()) or here
         other = next((sc for sc in self.qt.screens() if sc is not here), here)
         a = other.availableGeometry()
-        w, h = min(1400, a.width() - 60), min(1050, a.height() - 60)
-        self.planner.setGeometry(a.x() + (a.width() - w) // 2, a.y() + (a.height() - h) // 2, w, h)
-        self.planner.closed.connect(self.planner_closed)
-        self.planner.show()
+        w, h = min(w, a.width() - 60), min(h, a.height() - 60)
+        window.setGeometry(a.x() + (a.width() - w) // 2, a.y() + (a.height() - h) // 2, w, h)
 
     def planner_closed(self):
         web = self.planner.centralWidget()
@@ -820,6 +1272,7 @@ class App(QObject):
             self.temple = None
 
     def quit(self):
+        self.track_flush()
         self.keys.claim(False)
         self.watch.stop()
         self.tray.hide()

@@ -6,8 +6,11 @@ import traceback
 import numpy as np
 from PySide6.QtCore import QThread, Signal
 
+import crystals
+import mapreader
 import reader
 import screen
+import uniques
 
 
 def luma(a):
@@ -85,16 +88,73 @@ class StashReader:
                 "items": dict(self.items), "clear": shown.tolist(), "hover": hover, "unseen": unseen}
 
 
+class MapSight:
+    """Decides when the screen is worth searching for the campaign map: only when it stands
+    still, and only once for the same sight. The game itself hardly ever stands still."""
+
+    def __init__(self):
+        self.last = self.read = None
+        self.shown = False
+        self.when = 0.0
+
+    def look(self, small, now=None):
+        now = now or time.monotonic()
+        last, self.last = self.last, small
+
+        def differs(other):
+            return 1.0 if other is None or other.shape != small.shape else (np.abs(small - other) > 18).mean()
+        if self.shown and differs(self.read) > 0.12:
+            self.shown, self.read = False, None     # closed, moved, or another act
+            return "gone"
+        if differs(last) > 0.02 or differs(self.read) <= 0.12 or now - self.when < 1:
+            return None
+        self.read, self.when = small, now
+        return "read"
+
+
+class ConsoleSight:
+    """Decides when the console is worth another reading: when something changed and it stands
+    still again. A glow or a card that never stops moving only delays that, it cannot stop it."""
+    PATIENCE = 2.5
+
+    def __init__(self, rest=1.5):
+        self.last = self.read = None
+        self.when = self.since = 0.0
+        self.rest = rest        # seconds between two readings
+
+    def look(self, small, now, again=False):
+        """small: the console in a few grey dots. True when it should be read now."""
+        last, self.last = self.last, small
+        if last is None or last.shape != small.shape:
+            self.since = now
+            return False
+        changed = self.read is None or self.read.shape != small.shape or (np.abs(small - self.read) > 26).sum() > 3
+        if not (changed or again):
+            self.since = now
+            return False
+        still = np.abs(small - last).max() <= 26
+        if now - self.when < self.rest or not (still or now - self.since > self.PATIENCE):
+            return False
+        self.read, self.when, self.since = small, now, now
+        return True
+
+
 class Watcher(QThread):
     game = Signal(object)       # game rectangle, or None when the game is not in front
     stash = Signal(object)      # StashReader state, or None
     console = Signal(object)    # (rgb picture, rect) of a Temple Console that changed and settled
     console_open = Signal(bool)
+    crystals = Signal(int, int) # Energised Crystals left, and how many can be kept
+    vault = Signal(str)         # the unique named in the open box of a Reliquary Vault, "" if unreadable
+    campaign = Signal(object)   # mapreader.find() of the open campaign map, or None
 
     def __init__(self):
         super().__init__()
         self.running = True
         self.want_console = True
+        self.want_map = True
+        self.eye, self.uniques = None, []
+        self.fresh = False      # set from outside: forget what was seen and read the console anew
         self.again = False      # set from outside: look at the console once more
 
     def stop(self):
@@ -113,8 +173,9 @@ class Watcher(QThread):
 
     def _watch(self):
         stash, rect, last_stash, was_open = StashReader(), None, None, False
-        seen = settled = None
-        sent = 0.0
+        guild, glance, peek = False, ConsoleSight(), ConsoleSight(0.4)
+        counter, counted = crystals.Counter(), 0.0
+        sight = MapSight()
         while self.running:
             began = time.perf_counter()
             now = screen.game_rect()
@@ -122,6 +183,7 @@ class Watcher(QThread):
                 rect = now
                 stash = StashReader()
                 self.game.emit(rect)
+                sight = self._map_gone(sight)
             if rect is None:
                 if last_stash is not None:
                     last_stash = None
@@ -129,7 +191,7 @@ class Watcher(QThread):
                 if was_open:
                     was_open = False
                     self.console_open.emit(False)
-                seen = settled = None
+                glance, peek = ConsoleSight(), ConsoleSight(0.4)
                 time.sleep(0.5)
                 continue
             gx, gy, gw, gh = rect
@@ -137,7 +199,10 @@ class Watcher(QThread):
 
             state = None
             # once a tab is open, its slots tell when it closes; the title alone can flicker
-            if last_stash is not None or self._title("stash", "Stash", rect, s, 0.5) or self._title("stash", "Guild Stash", rect, s, 0.5):
+            own = last_stash is None and self._title("stash", "Stash", rect, s, 0.5)
+            if last_stash is None:
+                guild = not own and self._title("stash", "Guild Stash", rect, s, 0.5)
+            if last_stash is not None or own or guild:
                 pw, ph = reader.panel_size(gh)
                 rgb = screen.grab(gx, gy, min(pw, gw), min(ph, gh))
                 if rgb is not None:
@@ -145,6 +210,8 @@ class Watcher(QThread):
                     state = stash.look(rgb, s, (cx - gx, cy - gy))
             if state is None:
                 stash = StashReader()
+            else:
+                state["guild"] = guild
             if state != last_stash:
                 last_stash = state
                 self.stash.emit(state)
@@ -152,24 +219,70 @@ class Watcher(QThread):
             is_open = state is None and self._title("temple", "Temple Console", rect, s, 0.2 if was_open else 0.35)
             if is_open != was_open:
                 was_open = is_open
+                counter, counted = crystals.Counter(), 0.0
                 self.console_open.emit(is_open)
-                seen = settled = None
+                glance, peek = ConsoleSight(), ConsoleSight(0.4)
             if is_open and self.want_console:
                 # only the board and the cards matter; skip the globes and the skill bar
                 rgb = screen.grab(gx, gy, gw, gh)
                 if rgb is not None:
+                    if began - counted > 0.7:
+                        counted = began
+                        # the picture's top is not needed; an empty stand-in saves the work
+                        low = np.zeros((gh, gw), np.float32)
+                        low[int(gh * .9):] = luma(rgb[int(gh * .9):])
+                        news = counter.look(crystals.read(low))
+                        if news:
+                            self.crystals.emit(*news)
                     small = luma(rgb[int(gh * .06):int(gh * .80):8, ::8])
-                    if seen is None or np.abs(small - seen).max() > 26:
-                        pass                        # still moving
-                    elif began - sent < 1.5:
-                        pass                        # a moment ago; soon enough next time round
-                    elif self.again or settled is None or (np.abs(small - settled) > 26).sum() > 3:
-                        settled, sent, self.again = small, began, False
+                    if peek.look(small, began):
+                        self._read_vault(rgb)
+                    if self.fresh:
+                        self.fresh, glance = False, ConsoleSight()
+                    if glance.look(small, began, self.again):
+                        self.again = False
                         self.console.emit((rgb, rect))
-                    seen = small
+            if state is not None or is_open or not self.want_map:
+                sight = self._map_gone(sight)
+            else:
+                self._look_for_map(sight, rect)
             # a calm pace: about 4 looks a second with a panel open, 2 otherwise
             pause = 0.22 if state or is_open else 0.45
             time.sleep(max(0.05, pause - (time.perf_counter() - began)))
+
+    def _read_vault(self, rgb):
+        if self.eye is None:
+            try:
+                self.eye = uniques.Eye()
+                self.uniques = list(uniques.names())
+            except Exception as e:      # an old Windows without the text reader: do without
+                print("text reader:", e, file=sys.stderr)
+                self.eye = False
+        if self.eye:
+            h = rgb.shape[0]
+            lines = self.eye.read(luma(rgb[int(h * .04):int(h * .86)]))
+            name = uniques.find(lines, self.uniques, h)
+            if name is not None:
+                if not name:
+                    print("vault box without a known name:", uniques.text_of(lines), file=sys.stderr)
+                self.vault.emit(name)
+
+    def _map_gone(self, sight):
+        if sight.shown:
+            self.campaign.emit(None)
+        return MapSight() if sight.shown else sight
+
+    def _look_for_map(self, sight, rect):
+        rgb = screen.grab(*rect)
+        if rgb is None:
+            return
+        todo = sight.look(luma(rgb[::12, ::12]))
+        if todo == "gone":
+            self.campaign.emit(None)
+        elif todo == "read":
+            found = mapreader.find(rgb, lambda: not self.running or screen.game_rect() != rect, self.campaign.emit)
+            sight.shown = found is not None
+            self.campaign.emit(found)
 
     @staticmethod
     def _title(where, text, rect, s, needed):

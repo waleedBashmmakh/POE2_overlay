@@ -9,3 +9,4 @@ __pycache__/
 /tools/package*.json
 *.ttf
 *.log
+/tools/map_icons/

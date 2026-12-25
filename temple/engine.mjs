@@ -552,6 +552,11 @@ function extendsAlternatingChain(board, from, id) {
   )
 }
 
+// Added for PoE2 Stash Overlay: these rooms take one upgrade of each of these kinds. Once
+// it is there, the game refuses another one that touches nothing else.
+const oneOfEach = { armoury: ['smithy'] }
+const slotTaken = (b, j, id) => !!oneOfEach[b[j].id]?.includes(id) && has(b, j, id)
+
 export function eligible(b, i, card, near, active) {
   const { id, mask } = card
   if (b[i] || !offered.includes(id)) return false
@@ -582,7 +587,7 @@ export function eligible(b, i, card, near, active) {
   }
   const supported = near.some((j) => {
     const source = b[j]
-    if (!canExtendFrom(source) || extendsAlternatingChain(b, j, id)) return false
+    if (!canExtendFrom(source) || extendsAlternatingChain(b, j, id) || slotTaken(b, j, id)) return false
     if (id === 'spymaster' && source.id === 'legion') return false
     return connects(card, source, i, j)
   })

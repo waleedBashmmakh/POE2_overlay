@@ -4,6 +4,7 @@ No handle to the game process is opened, no memory is read, nothing is injected
 and no key or click is ever sent.
 """
 import ctypes
+import time
 from ctypes import wintypes as W
 
 import numpy as np
@@ -19,6 +20,7 @@ for f, res, args in (
     (user.ClientToScreen, W.BOOL, [W.HWND, ctypes.POINTER(W.POINT)]),
     (user.GetCursorPos, W.BOOL, [ctypes.POINTER(W.POINT)]),
     (user.GetDC, P, [W.HWND]), (user.ReleaseDC, ctypes.c_int, [W.HWND, P]),
+    (user.PrintWindow, W.BOOL, [W.HWND, P, W.UINT]),
     (user.SetWindowDisplayAffinity, W.BOOL, [W.HWND, W.DWORD]),
     (user.RegisterHotKey, W.BOOL, [W.HWND, ctypes.c_int, W.UINT, W.UINT]),
     (user.UnregisterHotKey, W.BOOL, [W.HWND, ctypes.c_int]),
@@ -58,8 +60,33 @@ def cursor():
     return (p.x, p.y) if user.GetCursorPos(ctypes.byref(p)) else (-1, -1)
 
 
+shared = False      # our windows may be seen in a screen share
+_last = (0.0, None, None)
+
+
 def grab(x, y, w, h):
     """A copy of that part of the screen as an (h, w, 3) RGB array, or None."""
+    global _last
+    if not shared:
+        return _copy(x, y, w, h)
+    # our own windows are on the screen picture now, so ask Windows for the game window alone;
+    # that is always the whole window, so one picture serves all looks of the same moment
+    rect = game_rect()
+    if not rect:
+        return None
+    when, where, picture = _last
+    if where != rect or time.monotonic() - when > 0.15:
+        picture = _copy(*rect, window=user.GetForegroundWindow())
+        _last = (time.monotonic(), rect, picture)
+    if picture is None:
+        return None
+    left, top = x - rect[0], y - rect[1]
+    if left < 0 or top < 0 or left + w > rect[2] or top + h > rect[3]:
+        return None
+    return picture[top:top + h, left:left + w].copy()
+
+
+def _copy(x, y, w, h, window=None):
     dc = user.GetDC(None)
     mem = gdi.CreateCompatibleDC(dc)
     head = _Header(ctypes.sizeof(_Header), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
@@ -69,7 +96,7 @@ def grab(x, y, w, h):
         if not bmp:
             return None
         old = gdi.SelectObject(mem, bmp)
-        ok = gdi.BitBlt(mem, 0, 0, w, h, dc, x, y, 0x00CC0020)
+        ok = user.PrintWindow(window, mem, 3) if window else gdi.BitBlt(mem, 0, 0, w, h, dc, x, y, 0x00CC0020)
         a = np.ctypeslib.as_array(ctypes.cast(bits, ctypes.POINTER(ctypes.c_ubyte)), (h, w, 4))[:, :, 2::-1].copy() if ok else None
         gdi.SelectObject(mem, old)
         return a
@@ -81,5 +108,6 @@ def grab(x, y, w, h):
 
 
 def hide_from_capture(hwnd):
-    """Keeps our own windows out of the pictures we take."""
-    return bool(user.SetWindowDisplayAffinity(int(hwnd), 0x11))
+    """Keeps our own windows out of the pictures we take, and out of every screen share,
+    unless the player wants them to be seen there."""
+    return bool(user.SetWindowDisplayAffinity(int(hwnd), 0 if shared else 0x11))

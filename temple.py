@@ -129,6 +129,12 @@ class Temple(QObject):
         self._count += 1
         self.page.runJavaScript(f"poe2Look({self._count})")
 
+    def fresh(self):
+        """Drop the plan and start the solver page again; the next look waits for it."""
+        self.forget()
+        self.ready = False
+        self.page.runJavaScript("window.poe2Fresh ? poe2Fresh() : location.reload()")
+
     def forget(self):
         """Ignore the answer that may still be on its way."""
         self._count += 1

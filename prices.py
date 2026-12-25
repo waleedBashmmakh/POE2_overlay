@@ -1,5 +1,6 @@
 """Live prices from poe.ninja's currency exchange data. Read-only, no account, no key."""
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from concurrent.futures import ThreadPoolExecutor
@@ -11,6 +12,9 @@ import urllib3.util.connection
 BASE = "https://poe.ninja/poe2/api/"
 KINDS = ("Currency", "Fragments", "Essences", "Runes", "Expedition", "Verisium", "Ritual", "Breach",
          "Delirium", "UncutGems", "SoulCores", "Idols", "LineageSupportGems", "Abyss")
+UNIQUES = ("UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueCharms", "UniqueJewels",
+           "UniqueSanctumRelics", "UniqueTablets")
+SPECIAL = re.compile("Runeforged |Runemastered ")     # reworked copies, not what drops
 UNITS = ("divine", "exalted", "chaos")
 REFRESH = 600   # poe.ninja itself renews these pages every 10 minutes
 # Some networks reset IPv6 connections to these sites; IPv4 works everywhere. This program only.
@@ -76,6 +80,37 @@ def parse(league, pages):
                 book.images[item["name"]] = item.get("image")
     book.divine["Divine Orb"] = 1.0
     return book
+
+
+def unique_pages(league):
+    def page(kind):
+        try:
+            return _get("economy/stash/current/item/overview", league=league, type=kind)
+        except (requests.RequestException, ValueError) as e:
+            print("unique prices:", kind, type(e).__name__, getattr(e.response, "status_code", "") if hasattr(e, "response") else "")
+            return None
+
+    with ThreadPoolExecutor(3) as pool:
+        pages = [p for p in pool.map(page, UNIQUES) if p]
+    if not pages:
+        raise RuntimeError("poe.ninja lists no uniques")
+    return pages
+
+
+def parse_uniques(pages):
+    """name -> (lowest, highest price in divines, copies for sale). Corrupted copies are left out.
+    The two prices differ when a unique comes in several versions."""
+    found = {}
+    for page in pages:
+        core = page["core"]
+        div = {core["primary"]: 1.0, **core["rates"]}["divine"]
+        for line in page["lines"]:
+            if line.get("corrupted") or not line.get("primaryValue") or SPECIAL.match(line["baseType"]):
+                continue
+            value, copies = line["primaryValue"] * div, line.get("listingCount", 0)
+            low, high, n = found.get(line["name"], (value, value, 0))
+            found[line["name"]] = (min(low, value), max(high, value), n + copies)
+    return found
 
 
 def save(book, path: Path):

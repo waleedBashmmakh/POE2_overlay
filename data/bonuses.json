@@ -1,0 +1,347 @@
+{
+ "symbols": {
+  "boss": {
+   "open": [
+    "BossUpgrade"
+   ],
+   "done": [
+    "BossUpgradeDone"
+   ]
+  },
+  "event": {
+   "open": [
+    "QuestionMarkUpgrade"
+   ],
+   "done": [
+    "QuestionMarkUpgradeDone"
+   ]
+  },
+  "lute": {
+   "open": [
+    "Act1_UnaLute"
+   ],
+   "done": [
+    "Act1_UnaLuteDone"
+   ]
+  },
+  "letter": {
+   "open": [
+    "Act2_Letter"
+   ],
+   "done": [
+    "Act2_LetterDone"
+   ]
+  },
+  "shrine": {
+   "open": [
+    "Act2_LightningShrine"
+   ],
+   "done": [
+    "Act2_LightningShrineDone"
+   ]
+  },
+  "altar": {
+   "open": [
+    "Act2_FragmentAltar",
+    "Act2_FragmentAltarLeft",
+    "Act2_FragmentAltarRight"
+   ],
+   "done": [
+    "Act2_FragmentAltarLeftActive",
+    "Act2_FragmentAltarRightActive"
+   ]
+  },
+  "draught": {
+   "open": [
+    "Act3_SnakePotion"
+   ],
+   "done": [
+    "Act3_SnakePotionRed",
+    "Act3_SnakePotionGreen",
+    "Act3_SnakePotionBlue"
+   ]
+  },
+  "goddess": {
+   "open": [
+    "Act4_GoddessOfJustice"
+   ],
+   "done": [
+    "Act4_GoddessOfJusticeLeftActive",
+    "Act4_GoddessOfJusticeRightActive"
+   ]
+  },
+  "wheel": {
+   "open": [
+    "Act5_CisternWaterwheel"
+   ],
+   "done": [
+    "Act5_CisternWaterwheelDone"
+   ]
+  }
+ },
+ "marks": {
+  "Act1_TreeOfSouls": 1,
+  "Act1_TreeOfSoulsDone": 1,
+  "Act1_GrimTangleRune": 1,
+  "Act1_GrimTangleRuneDone": 1,
+  "Act1_Ritual": 1,
+  "Act1_RitualDone": 1,
+  "Act1_HuntingGroundsRune": 1,
+  "Act1_HuntingGroundsRuneDone": 1,
+  "Act1_UnaLute": 1,
+  "Act1_UnaLuteDone": 1,
+  "Act1_FarmlandRune": 1,
+  "Act1_FarmlandRuneDone": 1,
+  "Act1_RenlyForge": 1,
+  "Act1_RenlyForgeDone": 1,
+  "Act2_HandRune2": 2,
+  "Act2_HandRune2Done": 2,
+  "Act2_HeadRune": 2,
+  "Act2_HeadRuneDone": 2,
+  "Act2_FragmentAltar": 2,
+  "Act2_FragmentAltarLeft": 2,
+  "Act2_FragmentAltarRight": 2,
+  "Act2_FragmentAltarLeftActive": 2,
+  "Act2_FragmentAltarRightActive": 2,
+  "Act2_Letter": 2,
+  "Act2_LetterDone": 2,
+  "Act2_HandRune1": 2,
+  "Act2_HandRune1Done": 2,
+  "Act2_LightningShrine": 2,
+  "Act2_LightningShrineDone": 2,
+  "Act3_WaterwaysMechanism": 3,
+  "Act3_WaterwaysMechanismDone": 3,
+  "Act3_FinalRest": 3,
+  "Act3_FinalRestDone": 3,
+  "Act3_OrokRunstone": 3,
+  "Act3_OrokRunstoneDone": 3,
+  "Act3_SnakePotion": 3,
+  "Act3_SnakePotionRed": 3,
+  "Act3_SnakePotionGreen": 3,
+  "Act3_SnakePotionBlue": 3,
+  "Act3_ServiRunstone": 3,
+  "Act3_ServiRunstoneDone": 3,
+  "Act3_CorruptionAltar": 3,
+  "Act3_CorruptionAltarDone": 3,
+  "Act3_CarverRunstone": 3,
+  "Act3_CarverRunstoneDone": 3,
+  "Act3_Ultimatum": 3,
+  "Act3_UltimatumDone": 3,
+  "Act4_TreasureMapFragments1": 4,
+  "Act4_TreasureMapFragments1Done": 4,
+  "Act4_TreasureMapFragments2": 4,
+  "Act4_TreasureMapFragments2Done": 4,
+  "Act4_TreasureMapFragments3": 4,
+  "Act4_TreasureMapFragments3Done": 4,
+  "Act4_GoddessOfJustice": 4,
+  "Act4_GoddessOfJusticeRightActive": 4,
+  "Act4_GoddessOfJusticeLeftActive": 4,
+  "Act4_TreasureMapFragments4": 4,
+  "Act4_TreasureMapFragments4Done": 4,
+  "Act5_CisternWaterwheel": 5,
+  "Act5_CisternWaterwheelDone": 5
+ },
+ "acts": {
+  "1": [
+   {
+    "name": "The Crowbell",
+    "area": "Hunting Grounds",
+    "reward": "2 passive points",
+    "symbol": "boss",
+    "zone": "G1_11"
+   },
+   {
+    "name": "Una's Lute",
+    "area": "Ogham Farmlands",
+    "reward": "2 passive points",
+    "symbol": "lute",
+    "zone": "G1_13_1"
+   },
+   {
+    "name": "King in the Mists",
+    "area": "Freythorn",
+    "reward": "+30 Spirit",
+    "symbol": "boss",
+    "zone": "G1_12"
+   },
+   {
+    "name": "Beira",
+    "area": "Clearfell",
+    "reward": "+10% cold resistance",
+    "symbol": "boss",
+    "zone": "G1_2"
+   },
+   {
+    "name": "Candlemass",
+    "area": "Ogham Manor",
+    "reward": "+20 life",
+    "symbol": "boss",
+    "zone": "G1_15"
+   }
+  ],
+  "2": [
+   {
+    "name": "Kabala",
+    "area": "Keth",
+    "reward": "2 passive points",
+    "symbol": "boss",
+    "zone": "G2_4_1"
+   },
+   {
+    "name": "Final Letter",
+    "area": "Deshar",
+    "reward": "2 passive points",
+    "symbol": "letter",
+    "zone": "G2_8"
+   },
+   {
+    "name": "Clan relics",
+    "area": "Valley of the Titans",
+    "reward": "+1 charm slot",
+    "symbol": "altar",
+    "zone": "G2_6"
+   },
+   {
+    "name": "Sisters of Garukhan",
+    "area": "Spires of Deshar",
+    "reward": "+10% lightning resistance",
+    "symbol": "shrine",
+    "zone": "G2_9_2"
+   }
+  ],
+  "3": [
+   {
+    "name": "Mighty Silverfist",
+    "area": "Jungle Ruins",
+    "reward": "2 passive points",
+    "symbol": "boss",
+    "zone": "G3_3"
+   },
+   {
+    "name": "Blood Sacrifice",
+    "area": "Aggorat",
+    "reward": "2 passive points",
+    "symbol": "event",
+    "zone": "G3_16"
+   },
+   {
+    "name": "Ignagduk",
+    "area": "Azak Bog",
+    "reward": "+30 Spirit",
+    "symbol": "boss",
+    "zone": "G3_7"
+   },
+   {
+    "name": "Blackjaw",
+    "area": "Jiquani's Machinarium",
+    "reward": "+10% fire resistance",
+    "symbol": "boss",
+    "zone": "G3_6_1"
+   },
+   {
+    "name": "Venom Draught",
+    "area": "Venom Crypts",
+    "reward": "1 of 3 bonuses",
+    "symbol": "draught",
+    "zone": "G3_4"
+   }
+  ],
+  "4": [
+   {
+    "name": "Great White One",
+    "area": "Whakapanu Island",
+    "reward": "defence bonus",
+    "symbol": "boss",
+    "zone": "G4_3_1"
+   },
+   {
+    "name": "Navali's Rest",
+    "area": "Eye of Hinekora",
+    "reward": "+5% mana",
+    "symbol": "event",
+    "zone": "G4_4_1"
+   },
+   {
+    "name": "Goddess of Justice",
+    "area": "Solitary Confinement",
+    "reward": "flask bonus",
+    "symbol": "goddess",
+    "zone": "G4_5_1"
+   },
+   {
+    "name": "Yama the White",
+    "area": "Halls of the Dead",
+    "reward": "2 passive points",
+    "symbol": null,
+    "zone": "G4_4_2"
+   },
+   {
+    "name": "Omniphobia",
+    "area": "Journey's End",
+    "reward": "2 passive points",
+    "symbol": null,
+    "zone": "G4_2_2"
+   },
+   {
+    "name": "Three tattoos",
+    "area": "Halls of the Dead",
+    "reward": "attributes or resistances",
+    "symbol": null,
+    "zone": "G4_4_2"
+   }
+  ],
+  "5": [
+   {
+    "name": "Thrax",
+    "area": "Grand Arena",
+    "reward": "2 passive points",
+    "symbol": "boss",
+    "zone": "G5_6"
+   },
+   {
+    "name": "Armando",
+    "area": "Den of Pleasure",
+    "reward": "2 passive points",
+    "symbol": "boss",
+    "zone": "G5_4"
+   },
+   {
+    "name": "Source of the Blight",
+    "area": "Blighted Crypt",
+    "reward": "+40 Spirit",
+    "symbol": "boss",
+    "zone": "G5_8_2"
+   },
+   {
+    "name": "Waterwheel",
+    "area": "Cisterns",
+    "reward": "+5% life",
+    "symbol": "wheel",
+    "zone": "G5_3_1"
+   },
+   {
+    "name": "The fish",
+    "area": "place not confirmed",
+    "reward": "1 passive point",
+    "symbol": null,
+    "zone": null
+   }
+  ],
+  "6": [
+   {
+    "name": "Oriana",
+    "area": "Oriana's Dream",
+    "reward": "2 passive points",
+    "symbol": "boss",
+    "zone": "G6_5"
+   },
+   {
+    "name": "The Beast",
+    "area": "Nexus of Nightmare",
+    "reward": "2 passive points",
+    "symbol": null,
+    "zone": "G6_6_2"
+   }
+  ]
+ }
+}
