@@ -78,17 +78,80 @@ def valued(state, book, unit):
     return rows, total, unknown
 
 
+def not_owned(state, book, unit):
+    """The empty slots in view that belong to one item: {slot: what one costs, as text}."""
+    found = {}
+    for i, sl in enumerate(state["slots"]):
+        if sl["name"] and not sl.get("opt") and sl["w"] == sl["h"] and i not in state["items"] and state["clear"][i]:
+            worth = book.divine.get(sl["name"]) if book else None
+            price, short = (None, unit) if worth is None else prices.readable(worth, unit, book.rates)
+            found[i] = "" if price is None else prices.show(price) + (f" {SHORT[short]}" if short != unit else "")
+    return found
+
+
+class Tip:
+    """Which slots the game's item box covers. Where it will open is known before it can be seen:
+    above the item, or below when there is no room. What the picture shows then settles it."""
+    WIDE, TALL = 620, 340       # half as wide, and as high as such a box gets, in the units of reader.py
+    HOLD = 0.3                  # seconds a box still counts after the mouse has left the item
+
+    def __init__(self):
+        self.slot = self.tab = self.state = None
+        self.looks, self.when = 0, 0.0
+
+    def look(self, st, x, y, now):
+        """x, y: the mouse in the game window. Returns the slots to leave empty."""
+        rects = [reader.slot_rect(sl, st["origin"], st["scale"]) for sl in st["slots"]]
+        at = next((i for i, (a, b, w, h) in enumerate(rects) if a <= x < a + w and b <= y < b + h), None)
+        if st["tab"] != self.tab:
+            self.tab, self.slot, self.looks = st["tab"], None, 0
+        if at is not None:
+            if at != self.slot:
+                self.slot, self.looks = at, 0
+            self.when = now
+        elif now - self.when > self.HOLD:
+            self.slot = None
+        if st is not self.state:
+            self.state = st
+            self.looks += self.slot is not None and st["hover"] == self.slot
+        if self.slot is None:
+            return frozenset()
+        s, (a, b, w, h) = st["scale"], rects[self.slot]
+        left, right = a + w / 2 - self.WIDE * s, a + w / 2 + self.WIDE * s
+        top, bottom = b - self.TALL * s, b if b >= self.TALL * s else b + h + self.TALL * s
+
+        def inside():
+            return [i for i, (a, b, w, h) in enumerate(rects) if i != self.slot
+                    and a + w > left and a < right and b + h > top and b < bottom]
+        may = inside()
+        if self.looks >= 2:         # seen twice with the box open: only what it really covers
+            covered = [rects[i] for i in may if not st["clear"][i] and not st["slots"][i].get("opt")]
+            if not covered:
+                return frozenset()
+            left, top = min(r[0] for r in covered), min(r[1] for r in covered)
+            right, bottom = max(r[0] + r[2] for r in covered), max(r[1] + r[3] for r in covered)
+            return frozenset(may) & frozenset(inside())
+        return frozenset(may)
+
+
 class Labels(Glass):
-    """The value of the stack and of one piece, on every slot."""
+    """The value of the stack on every slot, and in blue what one costs of the items not owned."""
+    MISSING = QColor("#7fc4ff")
 
     def __init__(self):
         super().__init__(False)
-        self.state, self.rows, self.drawn = None, {}, None
+        self.state, self.rows, self.missing, self.drawn = None, {}, {}, None
+        self.under = frozenset()
 
-    def set(self, state, rows):
-        new = (state["slots"], state["origin"], state["clear"], rows)
+    def set(self, state, rows, missing):
+        new = (state["slots"], state["origin"], state["clear"], rows, missing)
         if new != self.drawn:       # repaint for a change, not for every look
-            self.drawn, self.state, self.rows = new, state, rows
+            self.drawn, self.state, self.rows, self.missing = new, state, rows, missing
+            self.update()
+
+    def hide_under(self, slots):
+        if slots != self.under:
+            self.under = slots
             self.update()
 
     def paintEvent(self, _):
@@ -99,20 +162,25 @@ class Labels(Glass):
 
     def draw(self, p):
         st, s = self.state, self.state["scale"]
-        big, small = font(19 * s, True), font(15.5 * s)
+        big = font(19 * s, True)
+        for i, price in self.missing.items():
+            if i in self.under:
+                continue
+            p.setPen(QPen(QColor(127, 196, 255, 80), 1))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            x, y, w, h = reader.slot_rect(st["slots"][i], st["origin"], s)
+            p.drawRoundedRect(QRectF(x + 2 * s, y + 2 * s, w - 4 * s, h - 4 * s), 4 * s, 4 * s)
+            self._fit(p, QRectF(x + 5 * s, y + h - 25 * s, w - 10 * s, 21 * s), price, big, self.MISSING)
         for i, (name, count, each, stack) in self.rows.items():
-            if each is None or stack is None or not st["clear"][i]:
+            if each is None or stack is None or not st["clear"][i] or i in self.under:
                 continue
             x, y, w, h = reader.slot_rect(st["slots"][i], st["origin"], s)
-            m, tall = 3 * s, 35 * s
+            m, tall = 3 * s, 21 * s
             box = QRectF(x + m, y + h - tall - m, w - 2 * m, tall)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(8, 7, 9, 205))
             p.drawRoundedRect(box, 3 * s, 3 * s)
-            top = QRectF(box.x(), box.y() + 0.5 * s, box.width(), 19 * s)
-            low = QRectF(box.x(), box.y() + 18 * s, box.width(), 16 * s)
-            self._fit(p, top, prices.show(stack), big, GOLD)
-            self._fit(p, low, "1 = " + prices.show(each), small, DIM)
+            self._fit(p, box, prices.show(stack), big, GOLD)
 
     @staticmethod
     def _fit(p, box, text, f, color):
@@ -132,15 +200,15 @@ class Bar(Glass):
     def __init__(self):
         super().__init__(True)
         self.s, self.unit, self.total, self.note, self.item, self.stale = 0.9, "divine", 0.0, "", None, False
-        self.partial, self.drawn = False, None
+        self.partial, self.overall, self.drawn = False, None, None
         self.zones = []
         self.setCursor(Qt.CursorShape.ArrowCursor)
 
-    def set(self, s, unit, total, note, item, stale, partial=False):
-        new = (s, unit, total, note, item, stale, partial)
+    def set(self, s, unit, total, note, item, stale, partial=False, overall=None):
+        new = (s, unit, total, note, item, stale, partial, overall)
         if new != self.drawn:
             self.drawn = new
-            self.s, self.unit, self.total, self.note, self.item, self.stale, self.partial = new
+            self.s, self.unit, self.total, self.note, self.item, self.stale, self.partial, self.overall = new
             self.update()
 
     def paintEvent(self, _):
@@ -163,10 +231,14 @@ class Bar(Glass):
         right = x - 10 * s
         # left side: the total
         x = 14 * s
-        x = self._text(p, x, h, "Total", font(18 * s), DIM) + 8 * s
+        x = self._text(p, x, h, "This tab" if self.overall is not None else "Total", font(18 * s), DIM) + 8 * s
         amount = ("≥ " if self.partial else "") + prices.show(self.total)
         x = self._text(p, x, h, amount, font(26 * s, True), WARN if self.partial or self.stale else GOLD) + 5 * s
         x = self._text(p, x, h, SHORT[self.unit], font(18 * s), UNIT_COLOR[self.unit]) + 18 * s
+        if self.overall is not None:
+            x = self._text(p, x, h, "All tabs", font(18 * s), DIM) + 8 * s
+            x = self._text(p, x, h, prices.show(self.overall), font(26 * s, True), GOLD) + 5 * s
+            x = self._text(p, x, h, SHORT[self.unit], font(18 * s), UNIT_COLOR[self.unit]) + 18 * s
         if self.item:
             name, count, each, stack = self.item
             if each is None:
@@ -531,6 +603,150 @@ class CrystalView(Glass):
             x += wide + 12 * s
 
 
+class ItemView(Glass):
+    """The item under the mouse: the price of one, and what it does in the game's own words."""
+    WIDE = 400
+
+    def __init__(self):
+        super().__init__(False)
+        self.parts, self.s = [], 0.9
+        try:
+            self.about = json.loads((HERE / "data" / "about.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.about = {}
+
+    def set(self, name, count, each, stack, unit, owned, s):
+        """each: (price of one, its unit) or None. Returns how high the box has to be."""
+        short = SHORT[unit]
+        parts = [(name, font(20 * s, True), GOLD),
+                 (f"1 = {prices.show(each[0])} {SHORT[each[1]]}" if each else "No price on poe.ninja", font(24 * s, True), TEXT if each else DIM)]
+        if not owned:
+            parts.append(("You don't own this", font(16 * s), Labels.MISSING))
+        elif count is None:
+            parts.append(("The amount can't be read", font(16 * s), WARN))
+        else:
+            parts.append((f"You have {count}" + (f" = {prices.show(stack)} {short}" if stack is not None else ""), font(16 * s), DIM))
+        if name in self.about:
+            parts.append((self.about[name], font(16 * s), TEXT))
+        if (parts, s) != (self.parts, self.s):
+            self.parts, self.s = parts, s
+            self.update()
+        return self.lay(None)
+
+    def lay(self, p):
+        """Draws the parts under each other, or with p None only measures them."""
+        s, y = self.s, 12 * self.s
+        wrap = int(Qt.TextFlag.TextWordWrap) | int(Qt.AlignmentFlag.AlignLeft.value)
+        for text, f, color in self.parts:
+            room = QRectF(16 * s, y, (self.WIDE - 32) * s, 4000)
+            tall = QFontMetricsF(f).boundingRect(room, wrap, text).height()
+            if p:
+                p.setFont(f)
+                p.setPen(color)
+                p.drawText(QRectF(room.x(), y, room.width(), tall + 2), wrap, text)
+            y += tall + 5 * s
+        return y + 8 * s
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(EDGE, 1))
+        p.setBrush(PANEL)
+        p.drawRoundedRect(QRectF(.5, .5, self.width() - 1, self.height() - 1), 6 * self.s, 6 * self.s)
+        self.lay(p)
+
+
+class StashesButton(Glass):
+    """A round button beside the X of the stash: opens and closes the list of all tabs."""
+    AT, SIZE = (882, 101), 40       # its middle, in the units of reader.py; the X is at 930
+
+    pressed = Signal()
+
+    def __init__(self):
+        super().__init__(True)
+        self.on = self.over = False
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def set(self, on):
+        if on != self.on:
+            self.on = on
+            self.update()
+
+    def enterEvent(self, _):
+        self.over = True
+        self.update()
+
+    def leaveEvent(self, _):
+        self.over = False
+        self.update()
+
+    def mousePressEvent(self, _):
+        self.pressed.emit()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        d = min(self.width(), self.height())
+        lit = self.on or self.over
+        p.setPen(QPen(GOLD if lit else EDGE, d * .07))
+        p.setBrush(QColor(110, 80, 28) if self.on else QColor(28, 22, 16))
+        p.drawEllipse(QRectF(d * .06, d * .06, d * .88, d * .88))
+        p.setFont(font(d * .58, True))
+        p.setPen(QColor("#fff1cf") if lit else GOLD)
+        p.drawText(QRectF(0, 0, d, d * .97), Qt.AlignmentFlag.AlignCenter, "$")
+
+
+class StashesView(Glass):
+    """What every stash tab is worth, in a list beside the open stash."""
+    WIDE, ROW, HEAD = 330, 29, 46
+
+    def __init__(self):
+        super().__init__(False)
+        self.rows, self.total, self.open, self.unit, self.s = [], 0.0, None, "divine", 0.9
+
+    def set(self, rows, total, open_tab, unit, s):
+        """rows: [(tab, worth)], and a last one without a worth for the tabs never opened"""
+        new = (rows, total, open_tab, unit, s)
+        if new != (self.rows, self.total, self.open, self.unit, self.s):
+            self.rows, self.total, self.open, self.unit, self.s = new
+            self.update()
+
+    def height_for(self, count, s):
+        return (self.HEAD + count * self.ROW + 52) * s
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.draw(p)
+
+    def draw(self, p):
+        s, w, h = self.s, self.WIDE * self.s, self.height_for(len(self.rows), self.s)
+        p.setPen(QPen(EDGE, 1))
+        p.setBrush(PANEL)
+        p.drawRoundedRect(QRectF(.5, .5, w - 1, h - 1), 6 * s, 6 * s)
+
+        def line(y, tall, left, right, f, color, worth):
+            for text, side, c in ((left, Qt.AlignmentFlag.AlignLeft, color), (right, Qt.AlignmentFlag.AlignRight, worth)):
+                p.setFont(f)
+                p.setPen(c)
+                p.drawText(QRectF(16 * s, y, w - 32 * s, tall), side | Qt.AlignmentFlag.AlignVCenter, text)
+
+        line(4 * s, 38 * s, "All stash tabs", SHORT[self.unit], font(18 * s, True), GOLD, DIM)
+        y = self.HEAD * s
+        for tab, worth in self.rows:
+            if tab == self.open:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(92, 68, 28, 170))
+                p.drawRoundedRect(QRectF(7 * s, y, w - 14 * s, self.ROW * s), 4 * s, 4 * s)
+            seen = worth is not None
+            line(y, self.ROW * s, tab, prices.show(worth) if seen else "not opened yet",
+                 font((17 if seen else 15) * s, seen and tab == self.open), TEXT if seen else DIM, GOLD if seen else DIM)
+            y += self.ROW * s
+        p.setPen(QPen(QColor(80, 68, 48), 1))
+        p.drawLine(QPointF(16 * s, y + 5 * s), QPointF(w - 16 * s, y + 5 * s))
+        line(y + 6 * s, 42 * s, "Total", f"{prices.show(self.total)} {SHORT[self.unit]}", font(22 * s, True), TEXT, GOLD)
+
+
 class Planner(QMainWindow):
     """Lies over the game, and like the overlay it stays out of our own pictures."""
     closed = Signal()
@@ -587,7 +803,7 @@ class App(QObject):
         super().__init__()
         self.qt = qt
         STORE.mkdir(parents=True, exist_ok=True)
-        self.cfg = {"unit": "divine", "labels": True, "league": None, "temple": True, "map": True, "crystals": None, "show_crystals": True, "share": False, "updates": True, "track": True}
+        self.cfg = {"unit": "divine", "labels": True, "league": None, "temple": True, "map": True, "crystals": None, "show_crystals": True, "share": False, "updates": True, "track": True, "overall": False, "missing": True}
         try:
             self.cfg.update(json.loads((STORE / "settings.json").read_text(encoding="utf-8")))
         except (OSError, ValueError):
@@ -612,6 +828,12 @@ class App(QObject):
         self.vault_view, self.vaults, self.unique_prices = VaultView(), [], None
         self.asking = False
         self.crystal_view = CrystalView()
+        self.stashes_view, self.stashes_button = StashesView(), StashesButton()
+        self.item_view = ItemView()
+        self.tip = Tip()
+        self.pointer = QTimer(self, interval=30)
+        self.pointer.timeout.connect(self.follow_mouse)
+        self.stashes_button.pressed.connect(self.toggle_stashes)
         self.history, self.listed = history.History(), False
         self.slow = QTimer(self, singleShot=True, interval=900)
         self.slow.timeout.connect(self.on_slow)
@@ -697,7 +919,8 @@ class App(QObject):
         for u in prices.UNITS:
             add(f"Show in {u.capitalize()} Orbs", lambda _=0, u=u: self.set_unit(u), u == self.cfg["unit"], units)
         m.addSeparator()
-        add("Prices on the slots\tCtrl+Alt+H", lambda: self.hotkey("labels"), self.cfg["labels"])
+        add("Worth on the slots\tCtrl+Alt+H", lambda: self.hotkey("labels"), self.cfg["labels"])
+        add("Mark items I don't own", self.toggle_missing, self.cfg["missing"])
         add("Temple proposals", self.toggle_temple, self.cfg["temple"])
         add("Visible in screen share", self.toggle_share, self.cfg["share"])
         add("Temple crystals on the screen", self.toggle_crystals, self.cfg["show_crystals"])
@@ -706,6 +929,7 @@ class App(QObject):
         add("Read the temple again\tCtrl+Alt+R", self.refresh_temple)
         add("Temple planner\tCtrl+Alt+T", self.open_planner)
         add("Stash tracker\tCtrl+Alt+S", self.open_tracker)
+        add("Worth of all tabs beside the stash", self.toggle_stashes, self.cfg["overall"])
         add("Keep stash history", self.toggle_track, self.cfg["track"])
         m.addSeparator()
         sub = m.addMenu("League")
@@ -887,7 +1111,7 @@ class App(QObject):
         self.rect = rect
         self.keys.claim(rect is not None)
         if rect is None:
-            for w in (self.labels, self.bar, self.view, self.view_bar, self.map_view, self.vault_view, self.crystal_view):
+            for w in (self.labels, self.bar, self.view, self.view_bar, self.map_view, self.vault_view, self.crystal_view, self.stashes_view, self.stashes_button, self.item_view):
                 w.hide()
         else:
             self.draw_crystals()
@@ -934,6 +1158,19 @@ class App(QObject):
         except OSError as e:
             print("tracker:", e, file=sys.stderr)
         self.draw_tracker()
+        self.draw_stash()       # the overall total
+
+    def toggle_missing(self):
+        self.cfg["missing"] = not self.cfg["missing"]
+        self.save()
+        self.build_menu()
+        self.draw_stash()
+
+    def toggle_stashes(self):
+        self.cfg["overall"] = not self.cfg["overall"]
+        self.save()
+        self.build_menu()
+        self.draw_stash()
 
     def toggle_track(self):
         self.cfg["track"] = not self.cfg["track"]
@@ -966,8 +1203,12 @@ class App(QObject):
     def draw_stash(self):
         st = self.state
         if not st or not self.rect:
+            self.pointer.stop()
             self.labels.hide()
             self.bar.hide()
+            self.stashes_view.hide()
+            self.stashes_button.hide()
+            self.item_view.hide()
             return
         gx, gy, gw, gh = self.rect
         s, unit = st["scale"], self.cfg["unit"]
@@ -975,10 +1216,14 @@ class App(QObject):
         pw, ph = reader.panel_size(gh)
         if self.cfg["labels"]:
             self.labels.place(gx, gy, pw, ph)
-            self.labels.set(st, rows)
+            self.labels.set(st, rows, not_owned(st, self.book, unit) if self.cfg["missing"] else {})
+            self.follow_mouse()
             if not self.labels.isVisible():
                 self.labels.show()
+            if not self.pointer.isActive():
+                self.pointer.start()
         else:
+            self.pointer.stop()
             self.labels.hide()
         bottom = st["origin"][1] - reader.ORIGIN[1] * s + 1130 * s
         lowest = max(st["origin"][1] + (sl["y"] + sl["h"]) * s for sl in st["slots"] if not sl.get("opt"))
@@ -988,9 +1233,58 @@ class App(QObject):
             note, stale = f"{st['unseen']} slots still covered · " + note, True
         # the slots already say it all; the item under the mouse is only named when they are off
         item = None if self.cfg["labels"] else rows.get(st["hover"])
-        self.bar.set(s, unit, total, note, item, stale, bool(st["unseen"] or unknown))
+        league, overall = self.cfg["league"], None
+        if self.cfg["track"] and not st["guild"] and self.tracker.rates and self.tracker.price_league == league \
+                and self.tracker.league(league)["tabs"]:
+            overall = self.tracker.total(league) * self.tracker.rates[unit]
+        self.bar.set(s, unit, total, note, item, stale, bool(st["unseen"] or unknown), overall)
         if not self.bar.isVisible():
             self.bar.show()
+        self.draw_item(st, rows, gx + pw + 14 * s, gy + ph - 20 * s, s)
+        v, b = self.stashes_view, self.stashes_button
+        if overall is None:
+            b.hide()
+            v.hide()
+            return
+        b.set(self.cfg["overall"])
+        b.place(gx + (b.AT[0] - b.SIZE / 2) * s, gy + (b.AT[1] - b.SIZE / 2) * s, b.SIZE * s, b.SIZE * s)
+        if not b.isVisible():
+            b.show()
+        if not self.cfg["overall"]:
+            v.hide()
+            return
+        rate = self.tracker.rates[unit]
+        rows = [(tab, worth * rate) for tab, worth, _ in self.tracker.tabs(league)]
+        left = sum(lay["tab"] not in dict(rows) for lay in reader.LAYOUTS)
+        if left:
+            rows.append((f"{left} more tab{'s' if left > 1 else ''}", None))
+        v.set(rows, overall, st["tab"], unit, s)
+        v.place(gx + pw + 14 * s, gy + 150 * s, v.WIDE * s, v.height_for(len(rows), s))
+        if not v.isVisible():
+            v.show()
+
+    def follow_mouse(self):
+        """Hides the numbers under the game's own item box, at once when the mouse gets to an item."""
+        st = self.state
+        if not st or not self.rect:
+            return
+        x, y = screen.cursor()
+        self.labels.hide_under(self.tip.look(st, x - self.rect[0], y - self.rect[1], time.monotonic()))
+
+    def draw_item(self, st, rows, x, bottom, s):
+        """The box about the item under the mouse, beside the stash."""
+        v, i, unit = self.item_view, st["hover"], self.cfg["unit"]
+        slot = st["slots"][i] if i is not None else None
+        name, count, _, stack = rows.get(i, (slot and not slot.get("opt") and slot["name"], 0, None, None))
+        if not name:
+            v.hide()
+            return
+        worth = self.book.divine.get(name) if self.book else None
+        each = None if worth is None else prices.readable(worth, unit, self.book.rates)
+        tall = v.set(name, count, each, stack, unit, i in rows, s)
+        v.place(x, bottom - tall, v.WIDE * s, tall)
+        if not v.isVisible():
+            v.show()
 
     # ---------- the campaign map ----------
     def on_map(self, got):

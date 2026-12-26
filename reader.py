@@ -72,6 +72,23 @@ def _frame_score(ix, iy, slots, origin, s):
     return np.array(vals)
 
 
+_nudge = {}         # (tab, scale) -> how far the game draws it from where its files say
+
+
+def _settle(ix, iy, lay, fixed, origin, score, s):
+    """A tab may be drawn a little beside where the game's files say; Fragments is, which "lower" in
+    layouts.json takes care of. Finds the real place once, when the frames can be seen well."""
+    key = lay["tab"], round(s, 3)
+    if key not in _nudge and score < 16:
+        spots = [(dx, dy) for dx in range(-6, 7, 2) for dy in range(-20, 21, 2)]
+        found = np.array([np.median(_frame_score(ix, iy, fixed, (origin[0] + dx * s, origin[1] + dy * s), s)) for dx, dy in spots])
+        if found.max() >= 14 and found.max() > 1.3 * score:
+            # equally good all around the right place: take the middle
+            _nudge[key] = tuple(np.array(spots)[found > found.max() - 1].mean(axis=0))
+    dx, dy = _nudge.get(key, (0, 0))
+    return origin[0] + dx * s, origin[1] + dy * s
+
+
 def find_tab(g, s):
     """Returns (layout, origin) for the special tab in the picture, or None."""
     ix, iy = _edges(g)
@@ -79,7 +96,7 @@ def find_tab(g, s):
     for lay in LAYOUTS:
         fixed = [sl for sl in lay["slots"] if not sl.get("opt")] or lay["slots"]
         for shift in (0, FOLDER_SHIFT):
-            origin = (ORIGIN[0] * s, (ORIGIN[1] + shift) * s)
+            origin = (ORIGIN[0] * s, (ORIGIN[1] + shift + lay.get("lower", 0)) * s)
             v = _frame_score(ix, iy, fixed, origin, s)
             best.append((float((v > 6).mean()), float(np.median(v)), lay, origin))
     best.sort(key=lambda b: (b[0] * min(b[1], 12)), reverse=True)
@@ -87,7 +104,8 @@ def find_tab(g, s):
     other = next(b for b in best if b[2] is not top[2])
     if top[0] < 0.75 or top[1] < 9 or top[0] - other[0] < 0.15 and top[1] < other[1] * 1.6:
         return None
-    return top[2], top[3]
+    fixed = [sl for sl in top[2]["slots"] if not sl.get("opt")] or top[2]["slots"]
+    return top[2], _settle(ix, iy, top[2], fixed, top[3], top[1], s)
 
 
 # ---------- the number in the corner of a slot ----------
@@ -197,18 +215,38 @@ def icon_signature(img):
 
 @lru_cache(maxsize=1)
 def _icons():
+    """Names, pictures ready to compare, the part of a picture that counts, and the plain pictures."""
     try:
-        z = np.load(DATA / "icons.npz")
+        with np.load(DATA / "icons.npz") as z:
+            names, icons = [str(x) for x in z["names"]], z["icons"].astype(np.float32)
     except OSError:
         return None
     mask = np.ones((ICON, ICON, 1), np.float32)
     mask[:10, :15] = 0      # the stack number covers this corner
     mask[17:, 17:] = 0      # and the tier mark this one
-    t = z["icons"].astype(np.float32) * mask
+    t = icons * mask
     n = mask.sum() * 3
     t = (t - t.sum((1, 2, 3), keepdims=True) / n) * mask
     t /= np.sqrt((t * t).sum((1, 2, 3), keepdims=True)) + 1e-3
-    return [str(x) for x in z["names"]], t.reshape(len(t), -1), mask
+    return names, t.reshape(len(t), -1), mask, icons
+
+
+def _closest(patches, icons):
+    """Which of a few nearly equal pictures it is, judged by colour and only where they differ.
+    The number is white on black, so it hides shapes but adds no colour of its own.
+    Returns its index, or None when even that does not settle it."""
+    spots = np.ptp(icons, axis=0).max(axis=2) > 40
+    spots[17:, 17:] = False
+    if spots.sum() < 6:
+        return None
+
+    def colour(a):
+        a = a[..., spots, :]
+        a = (a - a.mean(axis=-1, keepdims=True)).reshape(*a.shape[:-2], -1)
+        return a / (np.sqrt((a * a).sum(axis=-1, keepdims=True)) + 1e-3)
+    match = (colour(np.array(patches)) @ colour(icons).T).max(axis=0)
+    first, second = np.argsort(match)[::-1][:2]
+    return first if match[first] > 0.6 and match[first] - match[second] > 0.12 else None
 
 
 def name_icon(rgb, rect, s):
@@ -216,20 +254,27 @@ def name_icon(rgb, rect, s):
     bank = _icons()
     if bank is None:
         return None, 0.0, 0.0
-    names, temps, mask = bank
+    names, temps, mask, icons = bank
     n = mask.sum() * 3
     x, y, w, h = rect
-    best = np.full(len(names), -1.0)
+    best, patches = np.full(len(names), -1.0), []
     for dx in (-2, 0, 2):
         for dy in (-2, 0, 2):
             box = [round(v) for v in (x + (dx + 1) * s, y + (dy + 1) * s, x + w + (dx - 1) * s, y + h + (dy - 1) * s)]
-            p = np.asarray(Image.fromarray(rgb[max(0, box[1]):box[3], max(0, box[0]):box[2]]).resize((ICON, ICON), Image.BOX), np.float32) * mask
+            p = np.asarray(Image.fromarray(rgb[max(0, box[1]):box[3], max(0, box[0]):box[2]]).resize((ICON, ICON), Image.BOX), np.float32)
+            patches.append(p)
+            p = p * mask
             p = (p - p.sum() / n) * mask
             best = np.maximum(best, temps @ p.ravel() / (np.sqrt((p * p).sum()) + 1e-3))
     order = best.argsort()[::-1]
-    top = order[0]
     # another item with the very same picture counts as a rival: better no price than a wrong one
-    return names[top], float(best[top]), float(best[top] - best[order[1]])
+    top, lead = order[0], float(best[order[0]] - best[order[1]])
+    if best[top] >= 0.85 and lead < 0.03:
+        near = [i for i in order[:8] if best[top] - best[i] < 0.06]     # such as Bloodvials: only the lid differs
+        k = _closest(patches, icons[near])
+        if k is not None:
+            top, lead = near[k], 0.03
+    return names[top], float(best[top]), lead
 
 
 def is_stored(rgb, rect):

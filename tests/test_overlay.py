@@ -5,6 +5,7 @@ of the repository, so the tests that need them are skipped where they are missin
 """
 import hashlib
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -143,8 +144,20 @@ class Prices(unittest.TestCase):
         self.assertAlmostEqual(b.price("Thing", "chaos"), 12.5)
 
     def test_show(self):
-        self.assertEqual([prices.show(v) for v in (None, 0, 0.00001, 0.0012, 0.05, 1.5, 12, 310.9, 1234, 45678)],
-                         ["–", "0", "<.0001", "0.0012", "0.050", "1.50", "12.0", "311", "1.2k", "46k"])
+        self.assertEqual([prices.show(v) for v in (None, 0, 0.00001, 0.049, 0.05, 1.55, 12, 310.9, 1234, 45678)],
+                         ["–", "0", "<0.1", "<0.1", "0.1", "1.6", "12.0", "310.9", "1.2k", "45.7k"])
+
+    def test_one_cheap_piece_is_shown_in_exalted(self):
+        rates = {"divine": 1.0, "exalted": 300.0, "chaos": 25.0}
+        self.assertEqual(prices.readable(0.01, "divine", rates), (3.0, "exalted"))
+        self.assertEqual(prices.readable(0.5, "divine", rates), (0.5, "divine"))
+        self.assertEqual(prices.readable(0.01, "chaos", rates), (0.25, "chaos"))
+
+    def test_the_items_have_a_description(self):
+        about = json.loads((reader.DATA / "about.json").read_text(encoding="utf-8"))
+        names = {sl["name"] for lay in reader.LAYOUTS for sl in lay["slots"] if sl["name"]}
+        self.assertEqual(names - set(about), set())
+        self.assertFalse([n for n, t in about.items() if "[" in t or "{" in t or "|" in t])
 
 
 class Tracking(unittest.TestCase):
@@ -173,6 +186,13 @@ class Tracking(unittest.TestCase):
         self.assertEqual(self.t.gain("L"), 0)
         self.assertEqual(self.t.line("L", "divine"), [(1000, 10.0), (2000, 10.0)])
         self.assertEqual(self.t.line("L", "exalted")[-1], (2000, 1000.0))
+
+    def test_everything_in_one_list(self):
+        self.t.record("L", "Currency", {"a": 5, "b": 1}, 1000)
+        self.t.record("L", "Runes", {"b": 3, "unpriced": 2}, 1100)
+        self.assertEqual(self.t.everything("L"), [("a", 5, 5.0, ["Currency"]), ("b", 4, 2.0, ["Currency", "Runes"]),
+                                                  ("unpriced", 2, None, ["Runes"])])
+        self.assertEqual(sum(r[2] or 0 for r in self.t.everything("L")), self.t.total("L"))
 
     def test_moving_between_tabs_is_no_change(self):
         self.t.record("L", "Currency", {"a": 5}, 1000)
@@ -337,6 +357,77 @@ class GameLog(unittest.TestCase):
         rows = {r[1]: r[0] for r in mapreader.summary(got, {"The Crowbell": "done", "Candlemass": "away", "Beira": "open"})[1]}
         self.assertEqual(rows["King in the Mists"], "done")
         self.assertEqual((rows["The Crowbell"], rows["Beira"], rows["Candlemass"]), ("done", "open", "away"))
+
+
+class Placement(unittest.TestCase):
+    @staticmethod
+    def moved(by, **more):
+        layouts = json.loads(json.dumps(reader.LAYOUTS))
+        tab = next(lay for lay in layouts if lay["tab"] == "Currency")
+        tab.update(more)
+        for sl in tab["slots"]:
+            sl["y"] -= by
+        return mock.patch.object(reader, "LAYOUTS", layouts)
+
+    @needs_pictures
+    def test_a_tab_drawn_lower_than_the_files_say(self):
+        right = look("currency_a", 1440)["items"]
+        with self.moved(12, lower=12):                      # known, like Fragments
+            self.assertEqual(look("currency_a", 1440)["items"], right)
+        with self.moved(7), mock.patch.dict(reader._nudge, clear=True):     # not known: found by itself
+            st = look("currency_a", 1440)
+            self.assertAlmostEqual(reader._nudge[("Currency", 0.9)][1], 7, delta=3)
+            self.assertEqual(st["items"], right)
+
+    @needs_pictures
+    def test_the_others_stay_where_they_are(self):
+        with mock.patch.dict(reader._nudge, clear=True):
+            for name in ("currency_a", "currency_b", "essences_tooltip"):
+                look(name, 1440)
+            self.assertEqual(reader._nudge, {})
+
+
+class UnderTheTip(unittest.TestCase):
+    def setUp(self):
+        import overlay
+        self.tip = overlay.Tip()
+        self.slots = [{"name": f"{x},{y}", "x": x * 100, "y": y * 100, "w": 78, "h": 78} for y in range(10) for x in range(3)]
+        self.clear = [True] * 30
+
+    def look(self, i, now, clear=None, hover=None):
+        st = {"tab": "T", "slots": self.slots, "origin": (0, 0), "scale": 1.0, "clear": clear or self.clear, "hover": hover}
+        x, y = (self.slots[i]["x"] + 5, self.slots[i]["y"] + 5) if i is not None else (5000, 5000)
+        return self.tip.look(st, x, y, now)
+
+    def test_only_what_is_under_the_box(self):
+        self.assertEqual(self.look(None, 1.0), frozenset())
+        hidden = self.look(25, 2.0)                              # the 9th row: at once, only the rows above it
+        self.assertEqual({i // 3 for i in hidden}, {4, 5, 6, 7})
+        covered = [not 6 * 3 <= i < 8 * 3 for i in range(30)]    # the box turns out to hide two rows
+        self.look(25, 2.2, covered, 25)
+        self.assertEqual({i // 3 for i in self.look(25, 2.4, covered, 25)}, {6, 7})
+        odd = [c and i != 28 for i, c in enumerate(covered)]     # a slot elsewhere that can't be made out
+        self.assertEqual({i // 3 for i in self.look(25, 2.45, odd, 25)}, {6, 7})
+        self.assertEqual(self.look(None, 2.5, covered, 25), self.look(25, 2.6, covered, 25))
+        self.assertEqual(self.look(None, 3.2), frozenset())
+
+
+class LeagueItems(unittest.TestCase):
+    """Forgemarks and Bloodvials lie in free slots, so they are known by their pictures alone."""
+
+    def test_each_is_recognised(self):
+        names, _, _, icons = reader._icons()
+        for name in ("Bloodvial of Eldra", "Bloodvial of Komaki", "Bloodvial of Rithva", "Bloodvial of Sevira",
+                     "Crimson Iron", "Sanguine Iron", "Sovereign Iron", "Vermilion Gold", "Auric Gold", "Eternal Gold",
+                     "Scarlet Hide", "Incurable Hide", "Undying Hide", "Sanguar Resin", "Sanguar Thread", "Sanguar Oil",
+                     "Raw Bloodstone"):
+            slot = np.zeros((88, 88, 3), np.uint8)
+            slot[:] = reader._NAVY
+            slot[2:86, 2:86] = np.asarray(Image.fromarray(icons[names.index(name)].astype(np.uint8)).resize((84, 84)))
+            slot[8:22, 10:16] = 255     # a stack of one
+            got, score, lead = reader.name_icon(slot, (0, 0, 88, 88), 1.0)
+            self.assertEqual(got, name)
+            self.assertTrue(score >= .85 and lead >= .03, (name, score, lead))
 
 
 class ConsoleReading(unittest.TestCase):

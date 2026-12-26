@@ -70,7 +70,7 @@ function slot(r) {
     y: r.YOffset ?? r.u3,
     w: size * (r.Width ?? r.u7),
     h: size * (r.Height ?? r.u8),
-    opt: r.ShowIfEmpty === false || r.HideIfEmpty === true || r.Id.startsWith('DeliriumMapSlot'),
+    opt: r.ShowIfEmpty === false || r.HideIfEmpty === true || r.u10 === true || r.Id.startsWith('DeliriumMapSlot'),
   }
 }
 const out = []
@@ -82,7 +82,8 @@ function add(tab, rows) {
     seen.add(key)
     return keep
   })
-  out.push({ tab, slots })
+  // the game draws this tab lower than its files say (measured on the screen)
+  out.push(tab === 'Fragments' ? { tab, slots, lower: 12 } : { tab, slots })
   console.log(tab, slots.length)
 }
 for (const [t, label] of Object.entries({ Currency: 'Currency', Essence: 'Essences', Delirium: 'Delirium', Breach: 'Breach', Ritual: 'Ritual', Expedition: 'Expedition', Abyss: 'Abyss', Fragment: 'Fragments' }))

@@ -4,11 +4,11 @@ Shows live prices on your Path of Exile 2 currency stash tabs, and proposes wher
 
 ## What it does
 
-**Stash.** Open a special stash tab and every slot shows what the stack is worth and what one is worth. The bar under the tab shows the total, with buttons for Divine, Exalted and Chaos. The numbers change only when something in the tab changes, or when new prices arrive.
+**Stash.** Open a special stash tab and every slot shows what the stack is worth. Point at a slot and the numbers under the game's own box make way, while a box beside the stash shows the price of one and what the item does. Empty slots get a blue frame and in blue the price of one, so you see what you do not own yet ("Mark items I don't own" in the tray menu turns it off). The bar under the tab shows the total, with buttons for Divine, Exalted and Chaos. The numbers change only when something in the tab changes, or when new prices arrive.
 
 It knows these tabs: Currency, Essences, Delirium, Breach, Ritual, Expedition, Abyss, Fragments, Runes, Kalguuran Runes, Soul Cores, Idols and Ancient Augments. Ordinary grid tabs are not read.
 
-**Tracker.** Every tab you open is remembered: what is in it and what it is worth. Press Ctrl+Alt+S for the total of all tabs, what this session brought in, a chart over time and a list of what changed. The session gain counts items at today's prices, so a price that moves is not a gain. A new session starts after 6 hours without opening the stash, or with "New session".
+**Tracker.** Every tab you open is remembered: what is in it and what it is worth. The bar under the stash shows the total of all tabs next to that of the open one, and the round $ button beside the X of the stash opens and closes a list of what each tab is worth. Press Ctrl+Alt+S for the total, one list of all your items from every tab, what this session brought in, a chart over time and a list of what changed. The session gain counts items at today's prices, so a price that moves is not a gain. A new session starts after 6 hours without opening the stash, or with "New session".
 
 The tracker updates a tab when you open it. It leaves out the guild stash, items without a price, and tabs that are not on the list above. Two tabs of the same kind look alike to it, so keep one of each kind. It files everything under the league picked in the tray menu.
 
@@ -101,6 +101,7 @@ GitHub builds the package from the source, tells it which repository it came fro
 | `tests/` | `python -m unittest discover tests` (the tests that need screen pictures are skipped without them) |
 | `tools/update_icons.py` | Run after a new league adds items |
 | `tools/update_layouts.mjs` | Run if a patch moves the stash slots |
+| `tools/update_about.mjs` | Run if a patch changes what the items do |
 | `tools/update_glyphs.py` | Run if a patch changes the lettering |
 | `tools/update_map.mjs`, `tools/update_map_icons.py` | Run if a patch changes the map symbols |
 | `tools/build.py`, `tools/package/` | Build the package |

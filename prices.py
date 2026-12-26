@@ -11,7 +11,7 @@ import urllib3.util.connection
 
 BASE = "https://poe.ninja/poe2/api/"
 KINDS = ("Currency", "Fragments", "Essences", "Runes", "Expedition", "Verisium", "Ritual", "Breach",
-         "Delirium", "UncutGems", "SoulCores", "Idols", "LineageSupportGems", "Abyss")
+         "Delirium", "UncutGems", "SoulCores", "Idols", "LineageSupportGems", "Abyss", "Forgemarks")
 UNIQUES = ("UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueFlasks", "UniqueCharms", "UniqueJewels",
            "UniqueSanctumRelics", "UniqueTablets")
 SPECIAL = re.compile("Runeforged |Runemastered ")     # reworked copies, not what drops
@@ -127,20 +127,18 @@ def load(path: Path, league):
 
 
 def show(value):
-    """A price in as few characters as stay useful."""
+    """A price with one decimal; what is worth something but rounds to nothing says so."""
     if value is None:
         return "–"
     v = abs(value)
-    if v >= 10000:
-        return f"{value / 1000:.0f}k"
     if v >= 1000:
         return f"{value / 1000:.1f}k"
-    if v >= 100:
-        return f"{value:.0f}"
-    if v >= 10:
-        return f"{value:.1f}"
-    if v >= 1:
-        return f"{value:.2f}"
-    if v >= 0.01:
-        return f"{value:.2f}" if v >= 0.1 else f"{value:.3f}"
-    return "0" if v == 0 else f"{value:.4f}" if v >= 0.0001 else "<.0001"
+    return "0" if v == 0 else f"{value:.1f}" if v >= 0.05 else "<0.1"
+
+
+def readable(divines, unit, rates):
+    """(price, unit) for one piece, in Exalted Orbs where the chosen unit would only say "<0.1"."""
+    value = divines * rates[unit]
+    if 0 < value < 0.05 and rates["exalted"] > rates[unit]:
+        return divines * rates["exalted"], "exalted"
+    return value, unit

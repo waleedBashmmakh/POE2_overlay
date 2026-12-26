@@ -658,7 +658,7 @@
 {
 "name": "Essence of Hysteria",
 "x": 394,
-"y": 660,
+"y": 570,
 "w": 70,
 "h": 70,
 "opt": false
@@ -666,7 +666,7 @@
 {
 "name": "Essence of Delirium",
 "x": 394,
-"y": 750,
+"y": 660,
 "w": 70,
 "h": 70,
 "opt": false
@@ -674,7 +674,7 @@
 {
 "name": "Essence of Horror",
 "x": 474,
-"y": 660,
+"y": 570,
 "w": 70,
 "h": 70,
 "opt": false
@@ -682,7 +682,7 @@
 {
 "name": "Essence of Insanity",
 "x": 474,
-"y": 750,
+"y": 660,
 "w": 70,
 "h": 70,
 "opt": false
@@ -914,7 +914,7 @@
 {
 "name": "Essence of the Abyss",
 "x": 394,
-"y": 840,
+"y": 750,
 "w": 70,
 "h": 70,
 "opt": false
@@ -1113,6 +1113,22 @@
 },
 {
 "name": "Essence of the Breach",
+"x": 474,
+"y": 750,
+"w": 70,
+"h": 70,
+"opt": false
+},
+{
+"name": "Essence of the Sanguar",
+"x": 394,
+"y": 840,
+"w": 70,
+"h": 70,
+"opt": false
+},
+{
+"name": "Bloodbound Essence",
 "x": 474,
 "y": 840,
 "w": 70,
@@ -2459,7 +2475,7 @@
 "y": 848,
 "w": 78,
 "h": 78,
-"opt": false
+"opt": true
 },
 {
 "name": "Runic Splinter",
@@ -2467,7 +2483,7 @@
 "y": 848,
 "w": 78,
 "h": 78,
-"opt": false
+"opt": true
 },
 {
 "name": "Breachlord Sac",
@@ -2565,7 +2581,8 @@
 "h": 156,
 "opt": false
 }
-]
+],
+"lower": 12
 },
 {
 "tab": "Runes",
@@ -4059,7 +4076,7 @@
 },
 {
 "name": "Stag Idol",
-"x": 179,
+"x": 129,
 "y": 266,
 "w": 78,
 "h": 78,
@@ -4091,7 +4108,7 @@
 },
 {
 "name": "Rabbit Idol",
-"x": 279,
+"x": 229,
 "y": 266,
 "w": 78,
 "h": 78,
@@ -4099,7 +4116,7 @@
 },
 {
 "name": "Fox Idol",
-"x": 379,
+"x": 329,
 "y": 266,
 "w": 78,
 "h": 78,
@@ -4243,7 +4260,7 @@
 },
 {
 "name": "Panther Idol",
-"x": 479,
+"x": 429,
 "y": 266,
 "w": 78,
 "h": 78,
@@ -4251,7 +4268,7 @@
 },
 {
 "name": "Stoat Idol",
-"x": 579,
+"x": 529,
 "y": 266,
 "w": 78,
 "h": 78,
@@ -4259,7 +4276,15 @@
 },
 {
 "name": "Hawk Idol",
-"x": 679,
+"x": 629,
+"y": 266,
+"w": 78,
+"h": 78,
+"opt": false
+},
+{
+"name": "Bat Idol",
+"x": 729,
 "y": 266,
 "w": 78,
 "h": 78,

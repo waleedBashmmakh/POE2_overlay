@@ -124,6 +124,16 @@ class Tracker:
     def total(self, league):
         return sum(r[1] for r in self.tabs(league))
 
+    def everything(self, league):
+        """All tabs in one list: [(item, amount, divines or None, [tabs])], most valuable first."""
+        found = {}
+        for tab, t in self.league(league)["tabs"].items():
+            for n, c in t["items"].items():
+                amount, tabs = found.get(n, (0, []))
+                found[n] = (amount + c, tabs + [tab])
+        rows = [(n, c, self.price[n] * c if n in self.price else None, tabs) for n, (c, tabs) in found.items()]
+        return sorted(rows, key=lambda r: (-(r[2] or 0), r[0]))
+
     def changes(self, league):
         """What came in and went out this session: [(item, amount, divines or None)], biggest first."""
         d = self.league(league)

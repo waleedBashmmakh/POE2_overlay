@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QHBoxLayout, QHe
                                QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 import prices
+import reader
 
 GOLD, TEXT, DIM, UP, DOWN = "#f0c36d", "#efe6d6", "#a99f8e", "#8fc98a", "#e58a5b"
 SHORT = {"divine": "div", "exalted": "ex", "chaos": "c"}
@@ -147,6 +148,7 @@ class TrackerWindow(QMainWindow):
     def __init__(self, tracker):
         super().__init__()
         self.tracker, self.league, self.unit, self.span = tracker, None, "divine", None
+        self.listing = "all"
         self.setWindowTitle("Stash tracker")
         self.setStyleSheet(STYLE)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)     # the game stays in front
@@ -180,12 +182,23 @@ class TrackerWindow(QMainWindow):
         page.addLayout(mid)
         self.chart = Chart()
         page.addWidget(self.chart, 3)
+        pick = QHBoxLayout()
+        self.lists = self._choice(pick, (("All items", "all"), ("Changed this session", "changed")), self._list)
+        self.lists[0][1].setChecked(True)
+        pick.addStretch()
         low = QHBoxLayout()
         low.setSpacing(12)
-        self.tabs, self.items = table("Tab", "Worth", "Last seen"), table("Changed this session", "Amount", "Worth")
-        low.addWidget(self.tabs, 1)
-        low.addWidget(self.items, 1)
+        self.tabs = table("Tab", "Worth", "Last seen")
+        self.all, self.items = table("Item", "Amount", "Worth", "Tab"), table("Item", "Amount", "Worth")
+        self.items.hide()
+        right = QVBoxLayout()
+        right.addLayout(pick)
+        right.addWidget(self.all)
+        right.addWidget(self.items)
+        low.addWidget(self.tabs, 2)
+        low.addLayout(right, 3)
         page.addLayout(low, 4)
+        self.note.setWordWrap(True)
         page.addWidget(self.note)
 
     def _choice(self, row, options, picked):
@@ -202,6 +215,11 @@ class TrackerWindow(QMainWindow):
     def _range(self, span):
         self.span = span
         self.show_now(self.league, self.unit)
+
+    def _list(self, which):
+        self.listing = which
+        self.all.setVisible(which == "all")
+        self.items.setVisible(which == "changed")
 
     def _new(self):
         self.tracker.new_session(self.league)
@@ -242,11 +260,15 @@ class TrackerWindow(QMainWindow):
         self.moved.setText(f"{signed(moved)} {short} in this view, price changes included" if len(line) > 1 else "")
         fill(self.tabs, [[(tab, TEXT), (prices.show(v * rate) if ready else "–", GOLD), (ago(when, now), DIM)]
                          for tab, v, when in tr.tabs(league)])
+        fill(self.all, [[(n, TEXT), (str(c), TEXT),
+                         (prices.show(v * rate) if v is not None and ready else "no price", DIM if v is None else GOLD),
+                         (", ".join(tabs), DIM)] for n, c, v, tabs in tr.everything(league)])
         fill(self.items, [[(n, TEXT), (f"{c:+d}".replace("-", "−"), UP if c > 0 else DOWN),
                            (signed(v * rate) if v is not None and ready else "no price", DIM if v is None else UP if v > 0 else DOWN)]
                           for n, c, v in tr.changes(league)])
-        self.note.setText(f"{league} · a tab counts from the first time you open it, and updates when you open it again"
-                          if d["tabs"] else f"{league} · open your stash tabs in the game once, and they appear here")
+        left = [lay["tab"] for lay in reader.LAYOUTS if lay["tab"] not in d["tabs"]]
+        self.note.setText(f"{league} · a tab updates when you open it in the game"
+                          + (f"\nNot counted yet, open the ones you have: {', '.join(left)}" if left else ""))
 
     def closeEvent(self, e):
         self.closed.emit()
