@@ -1,8 +1,16 @@
 # PoE2 Stash Overlay
 
-Shows live prices on your Path of Exile 2 currency stash tabs, and proposes where to place the rooms of the Vaal temple. It works by looking at the screen.
+A cheat sheet for all of Path of Exile 2 over the game, live prices on your currency stash tabs, an explanation of every item you copy, and proposals for the rooms of the Vaal temple. It works by looking at the screen and at the game's log.
 
 ## What it does
+
+**Cheat sheet.** Press Ctrl+Alt+G, or click the small ? at the left edge of the game. The sheet opens on the page for where you are: the boss and the bonuses of the area, the trial you are in, the temple, or the stash tab that is open. You can click and scroll in it while the game keeps the keyboard. Ctrl+Alt+F opens it ready to type; the search looks through everything at once, about 5,000 entries.
+
+It covers the first steps in maps, Waystone modifiers, tablets, Atlas symbols and passives, all pinnacle bosses with keys and drops, every league mechanic, Runeshape combinations, Conquerors of Wraeclast with its troops and Forgemarks, both trials, crafting, omens, essences, instilling, runes, the modifiers and tiers of every item type, defences, gems, keystones, stash search texts and a dictionary of the game's own terms. Prices on it are live, and the dearest drop, omen or rune reward stands first.
+
+**Copied items.** Point at an item and press Ctrl+C. A card shows its price, or its modifiers with their tiers, what the best tier would be and which item level it needs, and how many modifiers still fit. A Waystone is judged by its dangerous modifiers; click a modifier on the Waystone page to mark it good, fine, careful or deadly for your character. "Similar on the trade site" opens a search in your browser. Ctrl+Alt+C is more exact, because then the game itself names the tiers; with Ctrl+C alone they are worked out from the numbers.
+
+**New areas.** When you enter an area with something to take or a boss, one line tells you for a few seconds.
 
 **Stash.** Open a special stash tab and every slot shows what the stack is worth. Point at a slot and the numbers under the game's own box make way, while a box beside the stash shows the price of one and what the item does. Empty slots get a blue frame and in blue the price of one, so you see what you do not own yet ("Mark items I don't own" in the tray menu turns it off). The bar under the tab shows the total, with buttons for Divine, Exalted and Chaos. The numbers change only when something in the tab changes, or when new prices arrive.
 
@@ -32,12 +40,24 @@ It needs 64-bit Windows 10 (version 2004) or 11, and the game in windowed or bor
 
 | Keys (only while the game is in front) | |
 |---|---|
+| Ctrl+Alt+G | cheat sheet |
+| Ctrl+Alt+F | cheat sheet, ready to type |
+| Ctrl+C on an item | explain it |
 | Ctrl+Alt+U | next currency |
 | Ctrl+Alt+H | show or hide the slot prices |
 | Ctrl+Alt+T | temple planner |
 | Ctrl+Alt+S | stash tracker |
 | Ctrl+Alt+R | read the temple again from nothing (also the Refresh button) |
 | Ctrl+Alt+M | missing passive points and buffs |
+
+"One key for the cheat sheet" in the tray menu adds F1 to F11 as a second way to open it. Esc closes it. The ?, the item card and the area line can each be turned off there.
+
+## How current it is
+
+- Prices come from poe.ninja every 10 minutes, for the league you picked.
+- The facts are read from the game's own files, version 1.0.1. The line at the bottom of the sheet says which version they are from, and turns orange when your game is newer.
+- What the files do not say, such as where a boss key comes from, was checked against at least two player sources for 1.0 and 1.0.1. The list of supplies in the campaign has only one source.
+- How to renew the facts after a patch is under "After a patch".
 
 ## What the marks mean
 
@@ -48,12 +68,13 @@ It needs 64-bit Windows 10 (version 2004) or 11, and the game in windowed or bor
 ## Safety
 
 - It takes a picture of the screen while the game is in front. Pictures stay in memory and are never saved or sent.
-- It reads one file of the game, its log. It looks only at the lines about areas, levels and passive points, skips chat, and sends nothing of it anywhere.
+- It reads the game's log. It looks only at the lines about the game's version, areas, levels and passive points, skips chat, and sends nothing of it anywhere.
+- It looks at the clipboard only when something is copied while the game is in front, and only uses a text that begins like an item of the game. "Explain items I copy" in the tray menu turns this off.
 - The overlay is left out of screen shares and recordings. "Visible in screen share" in the tray menu changes that; share the whole screen then, because sharing only the game window never includes other windows.
 - It does not read the game's memory, open the game process, change game files, or send keys or clicks to the game.
 - It needs no login and no administrator rights, and opens no port.
 - There is no telemetry: nothing about you, your stash or your use of the app is collected or sent.
-- It contacts two places only: `poe.ninja` for prices, and this GitHub repository to see if there is a newer version. The temple planner has no internet access.
+- It contacts two places only: `poe.ninja` for prices, and this GitHub repository to see if there is a newer version. The temple planner has no internet access. The trade site is opened by your browser, and only when you click the button for it.
 - As with any web request, those sites see your IP address.
 - The tracker keeps item names, amounts and values in a file on your PC, never pictures. "Keep stash history" in the tray menu turns it off.
 - Settings, the stash history and the last prices are in `%LOCALAPPDATA%\poe2-stash-overlay`. Delete that folder to reset.
@@ -71,6 +92,18 @@ Python 3.11 or newer on Windows. A copy run this way does not look for updates.
     pip install -r requirements.txt
     pythonw overlay.py
 
+The version before the cheat sheet, 1.2.0, is kept in `archive/1.2.0` on this PC and as the tag `v1.2.0`. Start it with its own `Start.cmd`, but quit the newer one first: they share their settings, and only one runs at a time.
+
+## After a patch
+
+Start the game once so that its log names the new version, then:
+
+    cd tools
+    npm install --prefix . --ignore-scripts pathofexile-dat
+    node update_sheet.mjs "D:/SteamLibrary/steamapps/common/Path of Exile 2"
+
+It needs Node.js 22 or newer and takes a few seconds. It reads the game's files and the public item lists of pathofexile.com, and writes `data/sheet.json.gz`. The advice is plain text in `data/guide.txt`; the first lines there explain how it is written. Run the tests afterwards: they notice pages that lost their data.
+
 ## Make a release
 
 Put the new number in `VERSION`, commit, then push a tag with the same number:
@@ -87,7 +120,10 @@ GitHub builds the package from the source, tells it which repository it came fro
 | `overlay.py` | The app: overlay windows, tray, shortcuts |
 | `watcher.py` | Looks at the screen and reports what is open |
 | `reader.py` | Finds the tab and reads the stack sizes |
-| `history.py` | Reads passive points and visited areas from the game's log |
+| `sheet.py`, `sheet_view.py` | The cheat sheet: its pages and search, and its windows |
+| `itemcheck.py` | Reads a copied item, finds its tiers and dangers, and makes the trade search |
+| `look.py` | Colours, letters and the see-through window all parts share |
+| `history.py` | Reads passive points, visited areas and the current area from the game's log |
 | `crystals.py` | Reads the console's crystal counter |
 | `uniques.py` | Reads which unique a Reliquary Vault holds |
 | `mapreader.py` | Finds the bonus symbols on the campaign map |
@@ -97,8 +133,11 @@ GitHub builds the package from the source, tells it which repository it came fro
 | `update.py` | Looks for a newer version in this repository |
 | `temple.py`, `temple_bridge.js`, `temple_skin.css` | Run the temple planner and pass it the screen picture |
 | `temple/` | [a-temple-solver](https://github.com/HonorCodes/a-temple-solver) by HonorCodes, commit `2e22ff1`, with one placement rule added in `engine.mjs`, MPL-2.0 (`temple/LICENSE`) |
-| `data/` | Slot positions, the list of campaign bonuses, and small pictures of what it has to recognise |
+| `data/guide.txt` | The pages and the advice of the cheat sheet, as plain text |
+| `data/sheet.json.gz` | The facts of the cheat sheet, made from the game's files |
+| `data/` | Also slot positions, the list of campaign bonuses, and small pictures of what it has to recognise |
 | `tests/` | `python -m unittest discover tests` (the tests that need screen pictures are skipped without them) |
+| `tools/update_sheet.mjs`, `tools/gamedata.mjs` | Run after every patch: renews the facts of the cheat sheet |
 | `tools/update_icons.py` | Run after a new league adds items |
 | `tools/update_layouts.mjs` | Run if a patch moves the stash slots |
 | `tools/update_about.mjs` | Run if a patch changes what the items do |

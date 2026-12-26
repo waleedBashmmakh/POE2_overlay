@@ -38,6 +38,42 @@ class Character:
         self.points = []        # (area, 2 or 1)
 
 
+class Place:
+    """The area the player is in and the version of the game, from the end of the log."""
+    LINE = re.compile(rb'Generating level (\d+) area "([^"]+)"')
+    GAME = re.compile(rb"poe2_production/tags/([\w.]+)")
+
+    def __init__(self, path=None):
+        self.path, self.at = path, 0
+        self.code, self.level, self.version = None, 0, None
+
+    def read(self):
+        """True if the player went somewhere since the last time."""
+        if not self.path:
+            whole = log_file()
+            if not whole:
+                return False
+            new = whole.with_name("LatestClient.txt")       # only this session, so it is short
+            self.path = new if new.is_file() else whole
+            self.at = max(0, self.path.stat().st_size - 4_000_000)
+        try:
+            if self.path.stat().st_size < self.at:          # a new session began
+                self.at = 0
+            with open(self.path, "rb") as f:
+                f.seek(self.at)
+                got = f.read()
+        except OSError:
+            return False
+        got = got[:got.rfind(b"\n") + 1]
+        self.at += len(got)
+        if tag := self.GAME.findall(got):
+            self.version = tag[-1].decode()
+        if not (went := self.LINE.findall(got)):
+            return False
+        self.level, self.code = int(went[-1][0]), went[-1][1].decode("ascii", "replace")
+        return True
+
+
 class History:
     """Follows the log; read() takes only what is new since the last time."""
 

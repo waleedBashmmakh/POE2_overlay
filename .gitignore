@@ -10,3 +10,5 @@ __pycache__/
 *.ttf
 *.log
 /tools/map_icons/
+# older versions kept to run on this PC; in git they are the tags
+/archive/

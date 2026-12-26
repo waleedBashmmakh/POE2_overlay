@@ -1,0 +1,479 @@
+// The pages of the cheat sheet. Plain text, so it is easy to change.
+//
+//   # id | group | title | one line about it        a new page
+//   ! pattern                                       opens by itself in areas or panels that fit
+//   ## heading
+//   - title | text | right side                     a row; {Item Name} shows the item with its live price
+//   = name argument                                 rows made from the game's own data (see sheet.py)
+//
+// Right side: a short text, or go=page, copy=text, item=Name, tag=good/fine/careful/deadly; more than one with ;
+// Facts are from the game files. What the files do not say (keys, drops, advice) was checked against at
+// least two player sources for patch 1.0 and 1.0.1.
+
+# start | Now | Where you are | Changes with the area you are in.
+
+# worth | Now | Worth picking up | Everything that stacks, by today's price. Filter for these.
+
+# atlas | Endgame | First steps in maps | From the end of Act 6 to the last boss of the Fortress.
+! ^MapPrecursorTower|^MapLostTowers|^G_Endgame_Town|^MapUberBoss_(IronCitadel_Quest|StoneCitadel_Quest)
+## The order
+- 1. Ziggurat Refuge | Talk to Doryani, take his Waystone, clear a map, then complete the nearest Precursor Tower. That opens the way to the Ancient Gateway.
+- 2. Ancient Gateway | Pull the levers, summon Doryani, activate the beacon. From here you are in the Fortress, where the Atlas points are.
+- 3. Western and Eastern Gateway | Around Tier 6. Behind them are the two Enigma Chambers: bring Tier 11 or higher.
+- 4. Enigma Chambers | Count Geonor drops {Ancient Crisis Fragment}, Doryani drops {Weathered Crisis Fragment}. Put them in the doors of the Burning Monolith.
+- 5. The Arbiter of Ash | Area level 74. Gives 3 Atlas points. Tries are unlimited in the quest.
+- 6. Patriarch and Matriarch Halls | Tier 15. They drop {Origin Spark} and {Origin Cradle}. These maps can be failed: go in prepared. | tag=careful
+- 7. The Origin Tower | Join both to the {Origin Core} and carry it to the top: the Arbiter of Divinity, area level 79.
+## Atlas points
+- Core tree | Full at 75 points. They come from Fortress maps with a symbol and from quests; other maps give none. You need far fewer maps than there are.
+- Quests | Each Crystalline Core of Knowledge gives 5 points: right-click it.
+- Can't be refunded | Core points stay where you put them. Only the choices inside a node can be changed later. | tag=careful
+- Other trees | Map bosses, the Arbiters and every league mechanic have their own points and tree.
+## Climbing fast
+- Higher Waystones | Only the last Powerful Map Boss of a map can drop a tier above the map. Use your best Waystone on those maps, low ones to walk.
+- Same tier | The last Rare monster of a map can drop a Waystone of the map's own tier.
+- Three make one | Three of a tier make one of the next at the Reforging Bench.
+- Doryani sells them | His stock renews when you gain a level.
+- One mechanic at a time | Fill one league tree before you start the next. Abyss, Expedition and Ritual are the gentlest starts.
+## More
+- What every modifier of a Waystone does | | go=waystones
+- Every boss, its key and its drops | | go=bosses
+- The passives of all Atlas trees | | go=atlas_tree
+
+# waystones | Endgame | Waystone modifiers | At their strongest, the worst first. Click one to change its mark; copied Waystones are judged by your marks.
+## Every modifier
+= waystone
+## Rolling them
+- Tier 1 to 5 | {Orb of Transmutation}, then {Orb of Augmentation}.
+- Tier 6 and up | {Orb of Alchemy}, then {Exalted Orb} from about Tier 14.
+- Six modifiers | Best rewards, but each modifier can cost revives. Read "Revives Available" first. | tag=careful
+- {Vaal Orb} | Corrupts it: can change the tier or add modifiers.
+- {Preserved Vertebrae} | Desecrates a Rare Waystone for one more modifier.
+## Area levels
+- Tier 1 to 15 | Tier + 64: Tier 1 is area level 65, Tier 6 is 70, Tier 11 is 75, Tier 15 is 79. |
+- Tier 16 | Area level 80. Irradiated adds 1 level.
+- Find the safe ones in your stash | | go=search
+
+# tablets | Endgame | Tablets | 10 uses each. The effects of several tablets add up.
+## Good to know
+- Irradiated Tablet | One more monster level and a random mechanic. Three of them are the usual way to farm other tablets.
+- Overseer Tablet | Makes the map boss powerful, so it can drop a higher Waystone.
+- Look for | Waystones found, monster effectiveness, an extra map modifier, more rare monsters.
+- Make a good one | Transmutation and Augmentation first. Keep good pairs and make them rare; reforge three bad ones into a new one.
+- Jackpots | Ritual: more rerolls. Expedition: more Verisium Remnants. Temple: chance of an extra crystal. Breach: more rares when stabilised.
+= tablets
+
+# content | Endgame | Symbols on the Atlas | What the extra content of a map means.
+= content
+
+# atlas_tree | Endgame | Atlas passives | All notables of every Atlas tree.
+= atlas
+
+# masters | Endgame | Atlas masters | One at a time; changing is free.
+! ^Map_HildaCampsite|^MapUniqueMerchant01_Oasis
+- Doryani | More revives, terraforming, corruption. Head of the Snake: chance of an extra unique from pinnacle bosses, but no revives there.
+- Hilda | Beasts, spirits and more Powerful Map Bosses. Has a bonus for pinnacle bosses without a downside.
+- Jado | Tablets, rogue exiles, strongboxes. Untold Histories: more Lineage Supports, but tougher pinnacle bosses.
+- Quests | Hilda's Campsite, the Sealed Vault for Jado (can be failed) and the Corrupted Nexus for Doryani.
+
+# bosses | Endgame | Bosses: keys and drops | Prices are live, the dearest drop first.
+! ^MapUberBoss_(?!Delirium|Ritual)|^RitualLeagueBoss|^BreachDomain|^Abyss_(Boss|Pinnacle)|^ExpeditionLeagueBoss|^ExpeditionSubArea_\w+Boss|^Delirium_HungerBoss|^panel:Fragments
+## The Arbiter of Ash · Burning Monolith, level 74
+- Key | {Ancient Crisis Fragment}, {Faded Crisis Fragment} and {Weathered Crisis Fragment}, from the Iron, Copper and Stone Citadels.
+- Harder version | {Primary Calamity Fragment}, {Secondary Calamity Fragment} and {Tertiary Calamity Fragment}.
+- Fight | Fire and physical. Cap fire resistance. He heals to full for his second phase.
+- Drops | {Morior Invictus}, {Solus Ipse}, {Sine Aequo}, {Ab Aeterno}, {Sacred Flame}, {Prism of Belief}, {The Arbiter's Reliquary Key}, {Arbiter's Ignition}
+## The Arbiter of Divinity · Origin Tower, level 79
+- Key | {Origin Spark} and {Origin Cradle} from the Patriarch and Matriarch Halls make the {Origin Core}.
+- Fight | Lightning, and clones in the second phase. Cap lightning resistance.
+- Drops | {The Ordained}, {Decree of Acuity}, {Decree of Flight}, {Decree of Loyalty}, {Immaculate Adherence}, {Opportunity}, {Seraph's Heart}, {Her Declaration}, {Arbiter's Reach}, {Prototype Seventeen}
+## Xesht, We That Are One · Breach, level 79
+- Key | {Breachlord Sac} from the two bosses of the Hive Colony. Bring it to the Dreamer in the Monastery of the Keepers.
+- Fight | Esh and Tul join in: bring damage that hits an area.
+- Drops | {Beyond Reach}, {Xoph's Blood}, {The Pandemonius}, {Choir of the Storm}, {Hand of Wisdom and Action}, {Skin of the Loyal}, {Controlled Metamorphosis}, {Xesht's Reliquary Key}, {Xoph's Pyre}, {Tul's Stillness}, {Esh's Radiance}, {Uul-Netol's Embrace}
+## The Raven Trickster · Delirium, Withered Willow, level 79
+- Key | {Raven's Reflection} from Kosis in the Simulacrum.
+- Fight | Fire and cold, and jumps between mirrors.
+- Drops | {Veilpiercer}, {Sadist's Mercy}, {The Auspex}, {Horror's Flight}, {The Raven's Flock}, {Split Personality}, {Trickster's Shard}, {Tangmazu's Thurible}, {Raven-Touched Shard}
+## The Bodach · Ritual, Caer Tarth, level 79
+- Key | Five {Call of the Shadows}, put on the effigy in Caer Tarth. In the quest: the five Effigy Pieces from the Rite of the Nameless.
+- Fight | The longest life bar of all: bring damage to one target and good recovery.
+- Drops | {Vestige of Darkness}, {Forgotten Warden}, {Sylvan's Effigy}, {Liminal Coil}, {Periphery}, {Catha's Brilliance}, {Mórrigan's Insight}, {Carved Mischief}, {Carved Majesty}, {Carved Tenacity}, {Carved Cunning}
+## The Aberration · Expedition, Ruins of Kingsmarch, level 79
+- Key | Olroth drops the {Shattered Triskelion}. Repair it at the Verisium Anvil: {The Triskelion Reforged}. Then speak to Makoru.
+- Fight | Said to be the easiest pinnacle boss. Resists fire and cold.
+- Drops | {Venerable Starlit Ore}, {Warding Starlit Ore}, {Veridical Starlit Ore}, {Revered Starlit Ore}, {Twisted Empyrean}, {Olroth's Conviction}, {Olroth's Hubris}, {Emergent Protection}, {Emergent Instinct}, {Emergent Possibility}, {Emergent Vigour}
+## Vessel of Kulemak · Abyss, Well of Souls, level 79
+- Key | {Kulemak's Invitation} from Tasgul and Vandroth, the bosses at the end of Abyssal Fissures.
+- Fight | Hits the hardest of all. After a kill you can stop, or revive him stronger for better loot.
+- Drops | {Grip of Kulemak}, {The Unborn Lich}, {Undying Hate}, {Darkness Enthroned}, {The Master's Reach}, {Tecrod's Revenge}, {Ancient Jawbone}, {Ancient Rib}, {Ancient Collarbone}
+## Atziri, the Red Queen · Vaal temple
+- Key | No item. Beat the Royal Architect at temple level 75 or higher, take the Royal Access Chamber, then connect it.
+- Drops | {Atziri's Rule}, {Atziri's Splendour}, {Atziri's Step}, {Atziri's Contempt}, {Drillneck}, {Flesh Crucible}, {Atziri's Communion}, {Atziri's Impatience}, {Zerphi's Infamy}, {Architect's Orb}, {Orb of Extraction}, {Vaal Cultivation Orb}, {Crystallised Corruption}
+## Sevira, Sovereign of Silas · Sanguar Sanctuary, level 80
+- Key | {Sevira's First Signet}, {Sevira's Second Signet} and {Sevira's Third Signet}, one from each Castle Warlord.
+- Fight | Only physical damage; bring armour. Since 1.0.1 she has 50% more life and inflicts Corrupted Blood.
+- Drops | {Pale Sovereign's Demand}, {Belmund's Bane}, {Belmund's Bandolier}, {Sable Edge}, {Reins of the Lord}, {Penance}, {Cradle of Blood}, {Greatwolf's Bane}, {Sevira's Devotion}, {Sevira's Malice}, {Silas' Hunger}
+## On the way there
+- Olroth, Origin of the Fall | {Olrovasara}, {Keeper of the Arc}, {Svalinn}, {Heroic Tragedy}, {Olroth's Resolve}, {Uhtred's Augury}, {Uhtred's Exodus}, {Uhtred's Omen}
+- The King in the Mists | {Ingenuity}, {The Burden of Shadows}, {From Nothing}, {Pragmatism}, and Head of the King for the Ritual quest
+- Kosis, The Revelation | {Raven's Reflection}, {Assailum}, {Perfidy}, {Collapsing Horizon}, {Melting Maelstrom}, {Strugglescream}, {Megalomaniac}, {Voices}
+- The Trialmaster | {Glimpse of Chaos}, {Zerphi's Genesis}, {Mahuxotl's Machination}, {Hateforge}, {The Adorned}, {Ixchel's Torment}
+- Zarokh, the Temporal | {Temporalis}, {Sandstorm Visage}, {Eshtera's Path}, {Safrin's Resolve}, {Zaida's Longevity}
+
+# breach | Mechanics | Breach | Kill fast to keep it open.
+! ^ChayulaLeague|^panel:Breach
+## In the map
+- Unstable Breach | Kills keep it open. Enough of them stabilise it and call stronger monsters to the middle; kill those to finish it.
+- Breach Hive | Burn your way to the centre and defend Ailith while she destroys it. If she dies, the Hive stays. | tag=careful
+- Strongholds | {Breachstone} shows them on the Atlas. The Hive Colony at the end drops the {Breachlord Sac}.
+- After the boss | Clear the map boss first; a Breach is easier with the area empty.
+## The Genesis Tree
+- Hiveblood and Wombgifts | Both come from Breaches. Grow Wombgifts on the Genesis Tree in the Monastery of the Keepers. You can hold 100,000 Hiveblood.
+- {Breach Splinter} | 300 of them make a Revelatory Wombgift.
+- Breach rings | Take quality from catalysts up to 40% instead of 20%.
+## Catalysts
+= items Breach /Catalyst$/
+
+# delirium | Mechanics | Delirium | Stay inside the fog.
+! ^Delirium_|^MapUberBoss_Delirium|^panel:Delirium
+## In the map
+- The mirror | Walk through it and stay in the fog as it moves on; leave it and it ends.
+- Fracturing Mirrors | They break when you come near and bring monsters, sometimes shards with a choice.
+- Grand Mirror | Beating a map boss can put one on a map nearby.
+- Fog Banks | Maps in them grow more delirious with every map boss, rare and unique you kill: harder, better drops. At 100% one can become a Simulacrum.
+## Simulacrum
+- The run | Waves that get harder; Kosis is the last. He can drop {Raven's Reflection}, the key to the Raven Trickster.
+## Liquid Emotions
+- Three on an amulet | add a passive notable | go=instil
+= items Delirium /Liquid|Emotion/
+
+# ritual | Mechanics | Ritual | Spend Tribute on Omens.
+! ^MapUberBoss_Ritual|^RitualLeagueBoss|^panel:Ritual
+## In the map
+- More monsters, more Tribute | What you kill inside the circle rises again when you start it. Killing it a second time earns the Tribute.
+- Defer | Pay a part of the price now and the Favour is offered again later. Good for what you can't afford yet.
+- Reroll | Costs Tribute and shows new Favours; Omens are the prize.
+## To the bosses
+- The King in the Mists | An Audience with the King opens the Crux of Nothingness. He always drops the Head of the King in the quest.
+- Rite of the Nameless | A group of maps with Ritual Altars and a boss. Finish all altars of each for its Effigy Piece, then put the pieces on the effigy in Caer Tarth.
+- The Bodach | After the quest he needs five {Call of the Shadows}. | go=bosses
+## Omens by price
+= items Ritual /Omen/
+
+# expedition | Mechanics | Expedition | Where to put the explosives, and what to pick at the Remnants.
+! ^ExpeditionLogBook|^ExpeditionSubArea|^MapUberBoss_FallenStar|^panel:(Expedition|Kalguuran)
+## In the map
+- Order | A Remnant changes what is dug up with it and everything after it. Reach good Remnants first, then the big markers and chests.
+- Big markers | More likely to hold Runic Monsters.
+- Which reward | The Remnants offer Runeshape Combinations. | go=shapes
+## Logbooks
+- {Expedition Logbook} | Shows an Ocean Biome on the Atlas; Grand Expeditions are found only there.
+- Sagas | Keep one in the inventory when you use a Logbook: {Olroth's Saga}, {Medved's Saga}, {Vorana's Saga} and {Uhtred's Saga} each guarantee their boss.
+## Verisium
+- {Verisium} | Turns gear into a Runeforged version at the Verisium Anvil.
+- Alloys | Remove a random modifier and add a sure one.
+= items Verisium /Alloy/
+
+# shapes | Mechanics | Runeshape combinations | What the runes of a Verisium Remnant make. By price; type a rune or a reward to find it.
+= shapes
+
+# runes_do | Mechanics | What each remnant rune does | The danger that comes with it.
+= rune_effects
+
+# abyss | Mechanics | Abyss | Close the cracks, then the pit.
+! ^Abyss_(Intro|Hub|Depths)|^panel:Abyss
+## In the map
+- How it goes | Kill the weakened monsters along the cracks. When the pit opens, a wave of Abyssal monsters comes; beating it closes the pit.
+- Abyssal Depths | Sometimes under the last pit. The Rare at the end opens the good chests.
+- Abyssal Fissure | A chain of maps on the Atlas with ever stronger Abysses and a boss at the end, who can drop {Kulemak's Invitation}.
+## Desecrating
+- How | A bone adds an unrevealed modifier; with full modifiers a random one goes. Reveal it at the Well of Souls and pick one of three.
+- Once | An item with a Desecrated modifier can't be desecrated again. Desecrated modifiers can't be fractured. | tag=careful
+- Reroll | {Omen of Abyssal Echoes} gives one more set of three.
+- Take it off | {Omen of Light} makes the next {Orb of Annulment} remove the Desecrated modifier.
+= bones
+
+# temple | Mechanics | Vaal temple | Six crystals a run. The overlay proposes the rooms by itself.
+! ^Incursion|^panel:temple
+- Crystals | Vaal Beacons in maps energise them. Each run needs 6.
+- Rooms | Open the Temple Console: the proposed path is drawn on the board. Rooms are upgraded by the right neighbours.
+- What stays | Every time you enter, some rooms are destabilised and gone after the run. Killing the Architect or Atziri costs more of them. | tag=careful
+- Atziri | At temple level 75 or higher the Royal Architect can offer the Royal Access Chamber. | go=bosses
+## What the temple gives
+= items Vaal /^(?!.*(Soul Core|Thesis|Idol)).*$/
+
+# others | Mechanics | Everything else in a map | Small things worth stopping for.
+- Essences | Free the monster to get them. A {Vaal Orb} on the crystal can turn them into something better.
+- Strongboxes | Clear around them first. Use {Orb of Alchemy} or {Exalted Orb} on good ones; {Cryptic Key} opens one a second time.
+- Azmeri Spirits | They flee when you come near. Drive them into Rare monsters: possessed ones are harder and drop more.
+- Summoning Circles | Bring a boss. With more than one in an area you wake the same circle again.
+- Rogue Exiles | One that dies near an Abyss is revived with powerful modifiers.
+- Shrines | Take them before the boss; some Atlas passives bring them back in the arena.
+- Corrupted Nexus | Its boss cleanses the areas around it. Cleansed maps are the place for {Fracturing Orb}.
+- Player Hideouts | Click the beacon inside, pick a map, then clear the 5 marked maps for the reward. For some players the chest never came.
+
+# league | League | Conquerors of Wraeclast | Armies, castles and gear that is forged again.
+! ^Conquerors_
+## In the campaign
+- Supplies | Kill the guards of the chests in each area. The first one of an area has a fixed extra. | go=supplies
+- Troops | Recruit from Varric in town; missions and places in each act add new kinds. Troops that die are gone, except the Undying.
+## In maps
+- Pick a faction | Karui (melee, elements), Ezomyte (ranged, old magic) or Maraketh (fast, lightning). After a change you wait 72 hours.
+- Army Power | An enemy army has at least 1,800. For Tier 15 battles players bring 3,000 to 4,000.
+- Losing? | Kill the army yourself. Use a lower Waystone if the enemy's power is far above yours. When your army is dead, a button starts the battle again with all troops.
+- Recruitment Outposts | Veteran troops have 50% more Army Power, Elites 100% more.
+- Commanders | Give them troops and Waystones and they run maps while you play. Up to three, and they take tablets too.
+- Your faction's castles | Starting points on the Atlas for you.
+## Warlords and Sevira
+- Beckon | Win a siege in a Tier 15 map or higher; the burning swords symbol is sure to have the device. It brings a Warlord back to his castle.
+- Rathmire Castle | Eldra: {Sevira's First Signet}. The treasury can hold {Bloodvial of Eldra}.
+- Lazarin Castle | Rithva: {Sevira's Second Signet}. The treasury can hold {Bloodvial of Rithva}.
+- Morukoa Castle | Laukoto: {Sevira's Third Signet}. The treasury can hold {Bloodvial of Komaki}.
+- Sevira | All three Signets open the Sanguar Sanctuary. | go=bosses
+## Which troops beat which
+- All troops, their strengths and weaknesses | | go=troops
+## Forging gear again
+- How it works | | go=forgemarks
+
+# forgemarks | League | Forgemarks and Bloodmarks | Swap a modifier you don't want for a new, locked one.
+! ^panel:Currency
+- What they do | A Forgemark takes the place of a modifier you choose. Reforge the item and it becomes a new random modifier that is fractured: locked for good.
+- As many as you like | No limit on one item, but not on an item that already has a fractured modifier. So mark everything first, then reforge once. | tag=careful
+- Strengths | Greater: only modifiers of level 35 or higher. Perfect: level 50 or higher.
+- Bloodmarks | Work the same, take the place of a suffix and become a Bloodforged modifier you get no other way. One per item.
+- Upgrading ones | {Sanguar Resin}, {Sanguar Thread} and {Sanguar Oil} raise a tier. Only for items up to item level 35.
+- Safe order | Craft the good modifiers first, mark the bad ones, reforge last.
+= items Forgemarks & Bloodmarks
+
+# troops | League | Troops | Put strong against weak. Karui, Ezomyte and Maraketh first, then the rest.
+## Rules
+- Elements | 100% more damage against troops that are weak to it, 50% less against those that resist.
+- Most humans | are weak to fire. Most beasts are weak to lightning. Undead have no weakness to an element.
+- Against archers | Shield troops take 75% less ranged damage; put them in front.
+## Karui
+= troops Karui
+## Ezomyte
+= troops Ezomyte
+## Maraketh
+= troops Maraketh
+## Without a faction
+= troops None
+## Sanguar
+= troops Sanguar
+
+# sekhemas | Trials | Trial of the Sekhemas | Don't get hit: Honour is your life here.
+! ^Sanctum_
+## Getting in
+- Djinn Barya | Drops from Act 2 on. Area level 24 to 44: 1 floor. 45 to 59: 2 floors. 60 to 74: 3 floors. 75 and up: 4 floors.
+- Ascendancy | The first trial you finish unlocks your Ascendancy.
+- Bosses | 1 Rattlecage, 2 Hadi and Rafiq, 3 Ashar, 4 Zarokh.
+## Honour
+- How much | Your life, energy shield and Runic Ward together. At zero the trial is over.
+- Honour Resistance | From relics, up to 75%. Get this first; it decides the trial.
+- Stay close | Enemies within 2 metres take 35% less Honour from you; from 5 metres on it is the full amount.
+- Sacred Water | Buys boons from merchants and wakes the shrines that restore Honour.
+- Keys | Bronze, Silver and Gold Keys open the caches at the end of the floor.
+## Rooms with a reward
+= rooms
+## Major boons
+= sekhemas Major Boons
+## Minor boons
+= sekhemas Minor Boons
+## Major afflictions
+= sekhemas Major Afflictions
+## Minor afflictions
+= sekhemas Minor Afflictions
+## Pledges
+= sekhemas Pledges
+
+# chaos | Trials | Trial of Chaos | Take the modifier your character minds least. The worst first.
+! ^Ultimatum|^G3_10|Chaos
+## Getting in
+- Inscribed Ultimatum | Drops from Act 3 on. Area level 39 to 59: 4 rounds. 60 to 74: 7 rounds. 75 and up: 10 rounds.
+- Bosses | Rounds 4, 7 and 10.
+- If you fail | everything from the run is lost. Leave with a big reward. | tag=careful
+- The Trialmaster | Needs one of each: {Cowardly Fate}, {Deadly Fate} and {Victorious Fate}, from the three bosses. | go=bosses
+## Modifiers, first and last tier
+= chaos
+
+# craft | Crafting | Making a rare item | Step by step, cheap to dear.
+- 1. The base | Item level decides which tiers can come. | go=pools
+- 2. Magic first | {Orb of Transmutation}, then {Orb of Augmentation}. Greater and Perfect ones leave out the low tiers. Start again until one modifier is great.
+- 3. Make it rare | {Regal Orb}, or a Greater Essence for a sure third modifier.
+- 4. Fill it | {Exalted Orb}. {Omen of Sinistral Exaltation} makes it a prefix, {Omen of Dextral Exaltation} a suffix, {Omen of Greater Exaltation} adds two.
+- 5. One from the Abyss | A bone adds a Desecrated modifier; pick one of three at the Well of Souls. | go=abyss
+- 6. Mend it | {Chaos Orb} swaps a random modifier. With {Omen of Whittling} it takes the lowest one. {Orb of Annulment} only removes.
+- 7. Or force it | A Perfect Essence removes a random modifier and adds a sure one.
+- 8. Polish | {Divine Orb} rolls the numbers again. Add quality and augments.
+- 9. Dare | {Vaal Orb} corrupts: after that almost nothing can change it. {Hinekora's Lock} shows the result first.
+## Rules worth knowing
+- Limits | Magic: 1 prefix and 1 suffix. Rare: 3 and 3. Rare jewels: 2 and 2.
+- Lock one | {Fracturing Orb} needs a rare with 4 modifiers and picks at random. With 4 it is a 1 in 4 chance for yours.
+- Wrong resistance? | {Blazing Flux}, {Chilling Flux}, {Crackling Flux} and {Void Flux} change its type.
+- What did you copy? | Ctrl+C on any item shows its tiers and what is still open. | tag=good
+## Greater and Perfect currency
+= tiers
+
+# pools | Crafting | Modifiers by item | Click an item to see every modifier, its best tier and the item level it needs.
+= pool
+
+# omens | Crafting | Omens | They work while active in your inventory. By price.
+= items Ritual /Omen/
+
+# essences | Crafting | Essences | Lesser to Greater: Magic to Rare with a sure modifier. Perfect: swaps one on a Rare.
+! ^panel:Essences
+= items Essences
+
+# instil | Crafting | Instilling amulets | Three Liquid Emotions add a passive notable. Search by name or by what it does.
+= instil
+
+# runes | Crafting | Runes and augments | What to put in the sockets.
+! ^panel:(Runes|Soul Cores|Idols|Ancient Augments)
+= items Runes
+## Soul Cores and more
+= items Vaal /Soul Core|Thesis|Idol/
+
+# reforge | Crafting | Three make one | At the Reforging Bench, now called Forgemaster's Bench.
+- Gear | Three of the same base make a new one of that base.
+- Waystones | Three of a tier make one of the next.
+= reforge
+
+# campaign | Character | Permanent bonuses | Points and buffs you can still miss. Ctrl+Alt+M shows what this character lacks.
+= bonuses
+
+# supplies | Character | Supplies in the campaign | The fixed extra of the first Supplies chest. Collected by players, so one may be wrong.
+## Act 1
+- Mud Burrow | Orb of Augmentation
+- The Grelwood | Orb of Transmutation
+- The Red Vale | Uncut Skill Gem (Level 2)
+- The Grim Tangle | Uncut Skill Gem (Level 3)
+- Cemetery of the Eternals | Regal Orb
+- Tomb of the Consort | Amulet
+- Mausoleum of the Praetor | Lesser Rune
+- Hunting Grounds | Exalted Orb
+- Freythorn | Uncut Support Gem (Level 1)
+- Ogham Farmlands | Uncut Skill Gem (Level 4)
+- Ogham Village | Artificer's Orb
+- The Manor Ramparts | Uncut Skill Gem (Level 5)
+- Ogham Manor | Orb of Alchemy
+## Act 2
+- Vastiri Outskirts | Exalted Orb
+- Mawdun Quarry | Uncut Spirit Gem (Level 5)
+- Mawdun Mine | Uncut Support Gem (Level 2)
+- Traitor's Passage | Artificer's Orb
+- The Halani Gates | Exalted Orb
+- Mastodon Badlands | Regal Orb
+- The Bone Pits | Exalted Orb
+- Keth | Gemcutter's Prism
+- The Lost City | Orb of Alchemy
+- Buried Shrines | Lesser Jeweller's Orb
+- Valley of the Titans | Unique item
+- The Titan Grotto | Chance Shard
+- Deshar | Lesser Rune
+- The Spires of Deshar | Gemcutter's Prism
+## Act 3
+- Sandswept Marsh | Uncut Support Gem (Level 3)
+- Jungle Ruins | Orb of Alchemy
+- The Venom Crypts | Rare ring
+- Infested Barrens | Exalted Orb
+- The Azak Bog | Rune
+- Chimeral Wetlands | Uncut Skill Gem (Level 9)
+- Jiquani's Machinarium | Artificer's Orb
+- Jiquani's Sanctum | Exalted Orb
+- The Matlan Waterways | Uncut Spirit Gem (Level 10)
+- The Drowned City | Uncut Support Gem (Level 3)
+- The Molten Vault | Unique item
+- Apex of Filth | Vaal Orb
+- Temple of Kopec | Uncut Spirit Gem (Level 11)
+- Utzaal | Jewel
+- Aggorat | Uncut Skill Gem (Level 11)
+- The Black Chambers | Vaal Orb
+## Act 4
+- Isle of Kin | Gemcutter's Prism
+- Volcanic Warrens | Uncut Support Gem (Level 4)
+- Eye of Hinekora | Chaos Orb
+- Halls of the Dead | Rune
+- Abandoned Prison | Exalted Orb
+- Solitary Confinement | Rune
+- Kedge Bay | Exalted Orb
+- Journey's End | Orb of Alchemy
+- Shrike Island | Uncut Support Gem (Level 4)
+- Whakapanu Island | Artificer's Orb
+- Singing Caverns | Magic charm
+- Arastas | Uncut Skill Gem (Level 12)
+- The Excavation | Rare amulet
+- Ngakanu | Greater Jeweller's Orb
+- Heart of the Tribe | Uncut Spirit Gem (Level 12)
+## Act 5
+- Oriath Harbour | Uncut Support Gem (Level 4)
+- Slums of Theopolis | Exalted Orb
+- The Cisterns | Greater Orb of Transmutation
+- Plaza of Patrons | Greater Orb of Augmentation
+- The Grand Arena | Artificer's Orb
+- Eternal Pantheon | Gemcutter's Prism
+- The Hallowed Tombs | Orb of Alchemy
+- Gardens of Cecilia | Greater Rune
+- Fallen Estates | Greater Orb of Augmentation
+- Estate of the High Templar | Exalted Orb
+- The Undercroft | Greater Orb of Transmutation
+- Blighted Crypt | Orb of Chance
+- Cradle of the Nine | Rare belt
+- The Procession Hall | Greater Rune
+- Den of Pleasure | Greater Rune
+- Noble Terraces | Greater Orb of Augmentation
+- Square of the Saviour | Chaos Orb
+
+# defence | Character | Staying alive | The numbers that decide it.
+## Resistances
+- Cap | 75% by default for fire, cold, lightning and chaos; it can be raised to 90% at most.
+- The game takes some away | The deeper you go, the more:
+= penalty
+## What each defence does
+- Armour | Less damage from hits, best against many small ones. Only physical damage unless something says otherwise.
+- Evasion | A chance to avoid hits fully. The attacker's accuracy counts against it.
+- Deflection | A chance to prevent 40% of a hit's damage.
+- Energy Shield | Takes damage before life and recharges after a pause of about 4 seconds. Chaos damage removes twice as much; bleeding and poison go past it.
+- Runic Ward | Saves you once: a deadly hit leaves you at 1 life while the Ward takes the rest.
+- Chaos resistance | Aim for 40 to 50% from Tier 6 and near the cap from Tier 11.
+## Killing blows you deal
+- Culling Strike | Kills Normal below 35% life, Magic below 20%, Rare below 10% and Unique below 5%.
+- Exposure | Lowers elemental resistances by 30%, less on stronger monsters.
+- Penetration | Takes resistance down to 0% at the lowest.
+
+# gems | Character | Gems and spirit | Sockets, levels and spirit.
+- Support sockets | {Lesser Jeweller's Orb}: 3. {Greater Jeweller's Orb}: 4. {Perfect Jeweller's Orb}: 5.
+- Quality | {Gemcutter's Prism}
+- Kalguuran skills | Only Thaumaturgic Flux raises their level. {Perfect Flux} brings the skills on an item to level 20.
+- Spirit | Pays for skills that stay on. More comes from bosses in the campaign, body armours, amulets and sceptres. | go=campaign
+- All spirit costs | are shown in the Skills Panel (G) and can differ per weapon set.
+## Uncut and special gems by price
+= items Uncut Gems
+
+# keystones | Character | Keystones | The passives that change how you play.
+= keystones
+
+# search | Tools | Stash search texts | Click to copy, then paste it into the search field of the stash (Ctrl+V).
+= search
+
+# keys | Tools | Keys and tips | What the overlay can do.
+- Ctrl+Alt+G | This cheat sheet, on the page for where you are.
+- Ctrl+Alt+F | The same, ready to type.
+- Ctrl+C on an item | Its tiers, danger, price or what it does. Ctrl+Alt+C is more exact, because then the game names the tiers.
+- Ctrl+Alt+U | Next currency for prices
+- Ctrl+Alt+H | Prices on the stash slots, on or off
+- Ctrl+Alt+S | Stash tracker
+- Ctrl+Alt+T | Temple planner
+- Ctrl+Alt+R | Read the temple again
+- Ctrl+Alt+M | Bonuses this character still lacks
+- In the game: Alt | Hold it over an item to see its modifier tiers and the words explained.
+- In the game: Ctrl+click | on an area or waypoint makes a new instance.
+
+# words | Tools | Dictionary | Every term of the game in its own words. Best used with the search.
+= words
+
+# skills | Tools | Skill gems | What every skill does.
+= gems Skill
+
+# supports | Tools | Support gems | What every support does.
+= gems Support

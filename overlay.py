@@ -16,52 +16,27 @@ os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "0")     # work in real scree
 from PySide6.QtCore import (QAbstractNativeEventFilter, QBuffer, QIODevice, QLockFile, QObject, QPointF,
                             QRectF, Qt, QTimer, QUrl, Signal)
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QCursor, QDesktopServices, QFont, QFontMetricsF, QIcon, QImage,
-                           QPainter, QPainterPath, QPen, QPixmap)
+                           QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QShortcut)
 from PySide6.QtWidgets import QApplication, QMainWindow, QMenu, QSystemTrayIcon, QWidget
 
 import crystals
 import history
+import itemcheck
 import mapreader
 import prices
 import reader
 import screen
+import sheet
+import sheet_view
 import tracker
 import uniques
 import update
+from look import DIM, EDGE, GOLD, PANEL, SHORT, TAGS, TEXT, WARN, Glass, font
 from watcher import Watcher
 
 HERE = Path(__file__).parent
 STORE = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "poe2-stash-overlay"
-GOLD, TEXT, DIM = QColor("#f0c36d"), QColor("#efe6d6"), QColor("#a99f8e")
-WARN, PANEL, EDGE = QColor("#e58a5b"), QColor(14, 12, 11, 236), QColor(150, 118, 66)
 UNIT_COLOR = {"divine": QColor("#f0d9a0"), "exalted": QColor("#e8bd62"), "chaos": QColor("#d9c08a")}
-SHORT = {"divine": "div", "exalted": "ex", "chaos": "c"}
-FLAGS = (Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool
-         | Qt.WindowType.WindowDoesNotAcceptFocus | Qt.WindowType.NoDropShadowWindowHint)
-
-
-def font(px, bold=False):
-    f = QFont("Segoe UI")
-    f.setPixelSize(max(9, round(px)))
-    f.setWeight(QFont.Weight.DemiBold if bold else QFont.Weight.Normal)
-    return f
-
-
-class Glass(QWidget):
-    """A see-through window that never takes focus and stays out of our own pictures."""
-
-    def __init__(self, clickable):
-        flags = FLAGS if clickable else FLAGS | Qt.WindowType.WindowTransparentForInput
-        super().__init__(None, flags)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-
-    def showEvent(self, e):
-        screen.hide_from_capture(self.winId())
-        super().showEvent(e)
-
-    def place(self, x, y, w, h):
-        self.setGeometry(round(x), round(y), round(w), round(h))
 
 
 def valued(state, book, unit):
@@ -766,17 +741,29 @@ class Planner(QMainWindow):
 class HotKeys(QObject, QAbstractNativeEventFilter):
     """Ctrl+Alt shortcuts, claimed only while the game is in front."""
     hit = Signal(str)
-    KEYS = {1: ("U", "unit"), 2: ("H", "labels"), 3: ("T", "planner"), 4: ("S", "tracker"), 5: ("M", "missing"), 6: ("R", "refresh")}
+    KEYS = {1: ("U", "unit"), 2: ("H", "labels"), 3: ("T", "planner"), 4: ("S", "tracker"), 5: ("M", "missing"), 6: ("R", "refresh"),
+            7: ("G", "sheet"), 8: ("F", "find")}
+    ONE = 9         # the number of the single key for the sheet, if the player picked one
 
     def __init__(self):
         QObject.__init__(self)
         QAbstractNativeEventFilter.__init__(self)
-        self.on = False
+        self.on, self.single = False, None
+
+    def pick(self, key):
+        """One key, F1 to F11, that opens the sheet as well (Windows keeps F12). None: only Ctrl+Alt+G."""
+        was, self.single = self.on, key
+        self.claim(False)
+        self.claim(was)
 
     def claim(self, on):
         if on == self.on:
             return
         self.on = on
+        if not on:
+            screen.user.UnregisterHotKey(None, self.ONE)
+        elif self.single:
+            screen.user.RegisterHotKey(None, self.ONE, 0x4000, 0x6F + int(self.single[1:]))
         for n, (key, _) in self.KEYS.items():
             if on:
                 screen.user.RegisterHotKey(None, n, 0x0001 | 0x0002 | 0x4000, ord(key))
@@ -786,8 +773,8 @@ class HotKeys(QObject, QAbstractNativeEventFilter):
     def nativeEventFilter(self, kind, message):
         if kind == b"windows_generic_MSG":
             msg = screen.W.MSG.from_address(int(message))
-            if msg.message == 0x0312 and msg.wParam in self.KEYS and not msg.hWnd:
-                self.hit.emit(self.KEYS[msg.wParam][1])
+            if msg.message == 0x0312 and not msg.hWnd and (msg.wParam in self.KEYS or msg.wParam == self.ONE):
+                self.hit.emit("sheet" if msg.wParam == self.ONE else self.KEYS[msg.wParam][1])
                 return True, 0
         return False, 0
 
@@ -796,6 +783,7 @@ class App(QObject):
     book_ready = Signal(object)
     leagues_ready = Signal(object)
     uniques_ready = Signal(object)
+    log_ready = Signal(object)              # the game's log, read once in the background
     update_seen = Signal(object, str)       # the newer version or None, what went wrong
     update_loaded = Signal(object, str)     # True: ready, False: needs the full package
 
@@ -803,7 +791,8 @@ class App(QObject):
         super().__init__()
         self.qt = qt
         STORE.mkdir(parents=True, exist_ok=True)
-        self.cfg = {"unit": "divine", "labels": True, "league": None, "temple": True, "map": True, "crystals": None, "show_crystals": True, "share": False, "updates": True, "track": True, "overall": False, "missing": True}
+        self.cfg = {"unit": "divine", "labels": True, "league": None, "temple": True, "map": True, "crystals": None, "show_crystals": True, "share": False, "updates": True, "track": True, "overall": False, "missing": True,
+                    "sheet_tab": True, "sheet_key": None, "sheet_at": None, "marks": {}, "copied": True, "areas": True}
         try:
             self.cfg.update(json.loads((STORE / "settings.json").read_text(encoding="utf-8")))
         except (OSError, ValueError):
@@ -835,6 +824,19 @@ class App(QObject):
         self.pointer.timeout.connect(self.follow_mouse)
         self.stashes_button.pressed.connect(self.toggle_stashes)
         self.history, self.listed = history.History(), False
+        self.sheet = sheet.Sheet(self.cfg["marks"])
+        self.sheet_window, self.sheet_back, self.judge = None, False, itemcheck.Judge(self.sheet)
+        self.sheet_button, self.card, self.notice = sheet_view.SheetButton(), sheet_view.ItemCard(), sheet_view.Notice()
+        self.sheet_button.pressed.connect(self.toggle_sheet)
+        self.card.asked.connect(self.card_button)
+        self.checked, self.unique_facts = None, {}
+        self.place = history.Place()        # the area the player is in, from the game's log
+        self.unique_rows, self.over_game = [], False
+        self.log_ready.connect(self.got_log)
+        threading.Thread(target=self._read_log, daemon=True).start()
+        self.steps = QTimer(self, interval=1500)
+        self.steps.timeout.connect(self.follow_player)
+        qt.clipboard().dataChanged.connect(self.on_copied)
         self.slow = QTimer(self, singleShot=True, interval=900)
         self.slow.timeout.connect(self.on_slow)
         self.console_open = False
@@ -850,6 +852,7 @@ class App(QObject):
         self.update_loaded.connect(self.on_update_loaded)
 
         self.keys = HotKeys()
+        self.keys.single = self.cfg["sheet_key"]
         qt.installNativeEventFilter(self.keys)
         self.keys.hit.connect(self.hotkey)
 
@@ -919,6 +922,16 @@ class App(QObject):
         for u in prices.UNITS:
             add(f"Show in {u.capitalize()} Orbs", lambda _=0, u=u: self.set_unit(u), u == self.cfg["unit"], units)
         m.addSeparator()
+        add("Cheat sheet\tCtrl+Alt+G", self.toggle_sheet)
+        add("Search the cheat sheet\tCtrl+Alt+F", self.find_in_sheet)
+        one = m.addMenu("One key for the cheat sheet")
+        keys = QActionGroup(one)
+        for k in (None, *(f"F{n}" for n in range(1, 12))):
+            add(k or "None", lambda _=0, k=k: self.set_sheet_key(k), k == self.cfg["sheet_key"], keys, one)
+        add("The ? at the edge of the game", lambda: self.flip("sheet_tab"), self.cfg["sheet_tab"])
+        add("Explain items I copy (Ctrl+C)", lambda: self.flip("copied"), self.cfg["copied"])
+        add("Tell me about each new area", lambda: self.flip("areas"), self.cfg["areas"])
+        m.addSeparator()
         add("Worth on the slots\tCtrl+Alt+H", lambda: self.hotkey("labels"), self.cfg["labels"])
         add("Mark items I don't own", self.toggle_missing, self.cfg["missing"])
         add("Temple proposals", self.toggle_temple, self.cfg["temple"])
@@ -969,6 +982,10 @@ class App(QObject):
             self.refresh_temple()
         elif what == "missing":
             self.show_missing()
+        elif what == "sheet":
+            self.toggle_sheet()
+        elif what == "find":
+            self.find_in_sheet()
         else:
             self.open_planner()
 
@@ -979,6 +996,7 @@ class App(QObject):
         self.draw_stash()
         self.draw_tracker()
         self.draw_vaults()
+        self.draw_sheet()
 
     def set_league(self, name):
         if name not in self.leagues or name == self.cfg["league"]:
@@ -1094,6 +1112,9 @@ class App(QObject):
             self.tracker.set_book(book)
             self.draw_tracker()
         self.draw_stash()
+        self.draw_sheet()
+        if self.sheet_window and self.sheet_window.isVisible():
+            self.refresh_uniques()
         if book and book.league != self.cfg["league"]:
             self.refresh_prices(True)   # the league was changed while this was loading
 
@@ -1110,10 +1131,18 @@ class App(QObject):
     def on_game(self, rect):
         self.rect = rect
         self.keys.claim(rect is not None)
+        self.draw_sheet_button()
         if rect is None:
-            for w in (self.labels, self.bar, self.view, self.view_bar, self.map_view, self.vault_view, self.crystal_view, self.stashes_view, self.stashes_button, self.item_view):
+            self.steps.stop()
+            for w in (self.labels, self.bar, self.view, self.view_bar, self.map_view, self.vault_view, self.crystal_view, self.stashes_view, self.stashes_button, self.item_view, self.notice):
                 w.hide()
+            QTimer.singleShot(300, self.leave_sheet)
         else:
+            self.steps.start()
+            self.follow_player()
+            if self.sheet_back and self.sheet_window:
+                self.sheet_window.show()
+            self.sheet_back = False
             self.draw_crystals()
             self.refresh_prices()
 
@@ -1310,6 +1339,18 @@ class App(QObject):
         self.map_view.set(got, reader.scale_for(self.rect[3]), (title, rows, notes))
         self.map_view.show()
 
+    def _read_log(self):
+        h = history.History()
+        try:
+            h.read()
+        except OSError as e:
+            print("log:", e, file=sys.stderr)
+        self.log_ready.emit(h)
+
+    def got_log(self, h):
+        if h.at > self.history.at:
+            self.history = h
+
     def character(self):
         """The character played last, from the game's log file, or None."""
         try:
@@ -1415,18 +1456,23 @@ class App(QObject):
 
         def load():
             try:
-                found = prices.parse_uniques(prices.unique_pages(league))
+                pages = prices.unique_pages(league)
+                found, what = prices.parse_uniques(pages), prices.unique_facts(pages)
             except Exception as e:
                 print("unique prices:", e, file=sys.stderr)
-                found = None
-            self.uniques_ready.emit({"league": league, "when": time.time(), "prices": found})
+                found = what = None
+            self.uniques_ready.emit({"league": league, "when": time.time(), "prices": found, "facts": what})
         threading.Thread(target=load, daemon=True).start()
 
     def got_uniques(self, got):
         self.asking, old = False, self.unique_prices
         if got["prices"] or not old or old["league"] != got["league"]:
             self.unique_prices = got if got["prices"] else {**got, "when": 0}
+            self.unique_facts = got.get("facts") or {}
+            self.unique_rows = [sheet.Row(n, f"{base}. " + ". ".join(sheet.plain(t) for t in mods), item=n) for n, (base, mods, _) in self.unique_facts.items()]
         self.draw_vaults()
+        self.draw_sheet()
+        self.draw_card()
 
     def vault_row(self, name):
         if not name:
@@ -1539,6 +1585,226 @@ class App(QObject):
         self.planner.show()
         self.planner.raise_()
         self.planner.activateWindow()
+
+    # ---------- the cheat sheet ----------
+    def cost(self, name, raw=False, times=1):
+        """The price of an item as text in the chosen currency (raw: in divines), or None."""
+        worth = self.book.divine.get(name) if self.book else None
+        if worth is None and self.unique_prices and self.unique_prices["league"] == self.cfg["league"]:
+            worth = ((self.unique_prices["prices"] or {}).get(name) or [None])[0]
+        if worth is None or not self.book:
+            return None
+        if raw:
+            return worth * times
+        value, unit = prices.readable(worth * times, self.cfg["unit"], self.book.rates)
+        return f"{prices.show(value)} {SHORT[unit]}"
+
+    def flip(self, what):
+        self.cfg[what] = not self.cfg[what]
+        self.save()
+        self.build_menu()
+        self.draw_sheet_button()
+
+    def set_sheet_key(self, key):
+        self.cfg["sheet_key"] = key
+        self.save()
+        self.build_menu()
+        self.keys.pick(key)
+
+    def draw_sheet_button(self):
+        b = self.sheet_button
+        if not self.rect or not self.cfg["sheet_tab"]:
+            b.hide()
+            return
+        gx, gy, _, gh = self.rect
+        s = sheet_view.scale(gh)
+        b.place(gx, gy + gh * .42, b.WIDE * s, b.TALL * s)
+        b.show()
+
+    def open_sheet(self):
+        """Makes the window the first time; later it only comes back."""
+        w = self.sheet_window
+        if not w:
+            self.sheet_window = w = sheet_view.SheetWindow(self.sheet)
+            w.setWindowTitle("Cheat sheet")
+            w.price, w.live, w.extra = self.cost, self.live_rows, lambda: self.unique_rows
+            w.copied.connect(self.copy)
+            w.marked.connect(self.change_mark)
+            w.moved.connect(self.sheet_moved)
+            w.left.connect(lambda: QTimer.singleShot(300, self.leave_sheet))
+            QShortcut(QKeySequence("Ctrl+Alt+G"), w, w.close)
+            QShortcut(QKeySequence("Ctrl+Alt+F"), w, w.type)
+        self.refresh_uniques()
+        if w.isVisible():
+            return w
+        self.over_game = self.rect is not None
+        area = self.rect or self.qt.primaryScreen().availableGeometry().getRect()
+        x, y, gw, gh = area
+        s = sheet_view.scale(gh)
+        w.style(s)
+        at = self.cfg["sheet_at"]           # where the player left it, as parts of the game's picture
+        wide, tall = w.SIZE[0] * s, w.SIZE[1] * s
+        if at:
+            wide, tall = max(w.minimumWidth(), min(at[2], 1) * gw), max(w.minimumHeight(), min(at[3], 1) * gh)
+            w.place(x + min(max(at[0], 0), 1 - wide / gw) * gw, y + min(max(at[1], 0), 1 - tall / gh) * gh, wide, tall)
+        else:
+            w.place(x + (gw - wide) / 2, y + (gh - tall) * .4, wide, tall)
+        w.go(self.sheet.page_for(self.place.code, self.panel()), remember=False)
+        w.back = []
+        self.sheet_foot()
+        w.show()
+        w.raise_()
+        return w
+
+    def panel(self):
+        """What is open in the game right now, for picking the page."""
+        return "temple" if self.console_open else self.state["tab"] if self.state else None
+
+    def toggle_sheet(self):
+        if self.sheet_window and self.sheet_window.isVisible():
+            self.sheet_window.close()
+        else:
+            self.open_sheet()
+
+    def find_in_sheet(self):
+        self.open_sheet().type()
+
+    def leave_sheet(self):
+        """The game is not in front any more. Reading the sheet is fine; another program is not."""
+        w = self.sheet_window
+        if self.rect is None and self.over_game and w and w.isVisible() and not w.isActiveWindow():
+            self.sheet_back = True
+            w.hide()
+        if self.rect is None and not (w and w.isActiveWindow()):
+            self.card.hide()
+
+    def sheet_moved(self, g):
+        if self.rect:
+            x, y, w, h = self.rect
+        else:
+            x, y, w, h = self.qt.primaryScreen().availableGeometry().getRect()
+        self.cfg["sheet_at"] = [(g.x() - x) / w, (g.y() - y) / h, g.width() / w, g.height() / h]
+        self.save()
+
+    def draw_sheet(self):
+        if self.sheet_window and self.sheet_window.isVisible():
+            self.sheet_foot()
+            self.sheet_window.fill(True)
+
+    def sheet_foot(self):
+        w, facts = self.sheet_window, self.sheet.facts
+        game = self.place.version
+        old = bool(game) and game != facts["patch"]
+        note, stale = self.price_note(0)
+        w.foot_warn = old or stale
+        w.foot = (f"The game is now {game}; these facts are from {facts['patch']}. Look for an update in the tray menu." if old
+                  else f"Facts from Path of Exile 2 {facts['patch']} · {note}")
+
+    def live_rows(self, page):
+        """The rows of the pages that depend on the moment, or None for the others."""
+        if page.id == "start":
+            me = self.character() if self.place.code else None
+            return sheet.start_rows(self.sheet, self.place.code, self.place.level, me, self.bonuses_here(me))
+        if page.id == "worth":
+            return sheet.worth_rows(self.sheet, self.book) if self.book else [sheet.Row("No prices yet", self.price_note(0)[0])]
+        return self.sheet.search_rows() if page.id == "search" else None
+
+    def bonuses_here(self, me):
+        """[(state, name, reward)] of the permanent bonuses in this area."""
+        have = history.points(me) if me else {}
+        seen = self.cfg.get("seen", {}).get(me.name, {}) if me else {}
+        return [({"done": "done", "open": "open"}.get(have.get(b["name"]) or seen.get(b["name"])) or "", b["name"], b["reward"])
+                for rows in mapreader.table()["acts"].values() for b in rows if b["zone"] == self.place.code]
+
+    def change_mark(self, mod):
+        self.sheet.next_mark(mod)
+        self.cfg["marks"] = self.sheet.marks
+        self.save()
+        self.sheet_window.fill(True)
+
+    def copy(self, text):
+        self.qt.clipboard().setText(text)
+
+    # ---------- the area the player walks into ----------
+    def follow_player(self):
+        if not self.place.read() or not self.rect:
+            return
+        if self.sheet_window and self.sheet_window.isVisible() and self.sheet_window.page.id == "start" and not self.sheet_window.find.text():
+            self.sheet_window.fill()
+        text = self.area_notice() if self.cfg["areas"] else None
+        if text:
+            gx, gy, gw, gh = self.rect
+            w, h = self.notice.tell(*text, sheet_view.scale(gh))
+            self.notice.place(gx + (gw - w) / 2, gy + gh * .12, w, h)
+            self.notice.show()
+
+    def area_notice(self):
+        """(title, text) worth telling about this area, or None."""
+        code = self.place.code
+        area = self.sheet.area(code)
+        if not area or history.SAFE.search(code) or code.startswith("MapHideout"):
+            return None
+        name, _, act, bosses = area
+        told = [f"{n}: {reward}" for state, n, reward in self.bonuses_here(self.character()) if state != "done"]
+        if act < 7:
+            told += [f"{r.title.lower()}: {r.text.split(': ')[-1]}" for r in sheet.start_rows(self.sheet, code, self.place.level) if r.title == "Supplies"]
+        elif bosses:
+            told.append(("Boss: " if len(bosses) == 1 else "Bosses: ") + " and ".join(bosses[:2]))
+        return (f"{name} · level {self.place.level}", " · ".join(told)) if told else None
+
+    # ---------- an item copied with Ctrl+C ----------
+    def on_copied(self):
+        """Looks only while the game is in front, and only at a text that begins like an item."""
+        if self.rect and self.cfg["copied"] and not self.qt.clipboard().ownsClipboard():
+            QTimer.singleShot(40, self.check_copied)
+
+    def check_copied(self):
+        text = self.qt.clipboard().text() if self.rect else ""
+        if not itemcheck.START.match(text):
+            return
+        try:
+            self.checked = self.judge.item(text)
+        except Exception as e:      # a kind of item nobody has seen yet must not stop the overlay
+            print("copied item:", type(e).__name__, e, file=sys.stderr)
+            self.checked = None
+        if self.checked:
+            self.refresh_uniques()
+            self.card.hide()
+            self.draw_card(True)
+
+    def draw_card(self, new=False):
+        it, c = self.checked, self.card
+        if not it or not self.rect or not (new or c.isVisible()):
+            return
+        (title, below, big, tag), lines = self.judge.card(it, lambda n, times=1: self.cost(n, times=times), self.unique_facts.get(it.name),
+                                                        sorted((n for n, f in self.unique_facts.items() if f[0] == it.base), key=lambda n: -(self.cost(n, True) or 0)))
+        if it.rarity == "Unique" and self.asking and not self.unique_prices:
+            big = "Loading the price…"
+        s = sheet_view.scale(self.rect[3])
+        tall = c.set((title, below, big, TAGS.get(tag, GOLD)), lines, [("Similar on the trade site", "trade"), ("Open the cheat sheet", "sheet")], s)
+        gx, gy, gw, gh = self.rect
+        # in the middle, between the panels on both sides, away from the mouse and the game's own box
+        x = screen.cursor()[0] - gx
+        left = gw * .5 - c.WIDE * s / 2 if gw > gh * 1.7 else 14 * s if x > gw / 2 else gw - c.WIDE * s - 14 * s
+        c.place(gx + left, gy + 70 * s, c.WIDE * s, min(tall, gh - 90 * s))
+        c.show()
+
+    def card_button(self, what):
+        it = self.checked
+        self.card.hide()
+        if what == "trade" and it:
+            QDesktopServices.openUrl(QUrl.fromEncoded(self.judge.trade_link(it, self.cfg["league"]).encode()))
+        elif what == "sheet" and it:
+            w = self.open_sheet()
+            if it.cls == "Waystones":
+                w.go("waystones")
+            elif it.cls == "Tablet":
+                w.go("tablets")
+            elif it.base in self.sheet.facts["affixes"]["bases"] and it.rarity != "Unique":
+                w.go(f"pool:{self.sheet.facts['affixes']['bases'][it.base][0]}")
+            else:
+                w.find.setText(it.name if it.rarity == "Unique" else it.base)
+                w.fill()
 
     def beside_game(self, window, w, h):
         """A second screen keeps a window off the game."""

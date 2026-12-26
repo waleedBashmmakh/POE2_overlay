@@ -29,6 +29,7 @@ class Book:
     divine: dict = field(default_factory=dict)     # item name -> price in divines
     rates: dict = field(default_factory=dict)      # unit -> how many make one divine
     images: dict = field(default_factory=dict)
+    trend: dict = field(default_factory=dict)      # item name -> change in 7 days, in percent
 
     def price(self, name, unit):
         d = self.divine.get(name)
@@ -78,6 +79,7 @@ def parse(league, pages):
             if item and line.get("primaryValue"):
                 book.divine[item["name"]] = line["primaryValue"] * div
                 book.images[item["name"]] = item.get("image")
+                book.trend[item["name"]] = (line.get("sparkline") or {}).get("totalChange")
     book.divine["Divine Orb"] = 1.0
     return book
 
@@ -113,15 +115,29 @@ def parse_uniques(pages):
     return found
 
 
+def unique_facts(pages):
+    """name -> (base, [its modifiers with their ranges], change in 7 days). The version most for sale."""
+    found, most = {}, {}
+    for page in pages:
+        for line in page["lines"]:
+            copies = line.get("listingCount", 0)
+            if SPECIAL.match(line["baseType"]) or line["name"] in most and most[line["name"]] >= copies:
+                continue
+            most[line["name"]] = copies
+            found[line["name"]] = (line["baseType"], [m["text"] for k in ("implicitModifiers", "explicitModifiers") for m in line.get(k) or []],
+                                   (line.get("sparkLine") or {}).get("totalChange"))
+    return found
+
+
 def save(book, path: Path):
     path.write_text(json.dumps({"league": book.league, "when": book.when, "divine": book.divine,
-                                "rates": book.rates}), encoding="utf-8")
+                                "rates": book.rates, "trend": book.trend}), encoding="utf-8")
 
 
 def load(path: Path, league):
     try:
         d = json.loads(path.read_text(encoding="utf-8"))
-        return Book(d["league"], d["when"], d["divine"], d["rates"]) if d["league"] == league else None
+        return Book(d["league"], d["when"], d["divine"], d["rates"], trend=d.get("trend", {})) if d["league"] == league else None
     except (OSError, ValueError, KeyError):
         return None
 
